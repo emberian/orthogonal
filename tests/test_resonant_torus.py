@@ -6,6 +6,7 @@ from itertools import product
 from math import comb
 
 import numpy as np
+from scipy.integrate import quad
 
 from orthogonal import resonant_torus as rt
 
@@ -138,6 +139,144 @@ class ResonantTorusTests(unittest.TestCase):
             forced = driven.step(p2, p2 - q, 0.01)
             self.assertGreater(abs(driven.spinor(forced)[:, 7]).max(), 1e-5)
             self.assertLess(abs(driven.residual(forced)).max(), 1e-11)
+
+    def test_chirality_currents_and_shell_transfers(self):
+        rng = np.random.default_rng(304)
+        sy = np.array([[0, -1j], [1j, 0]])
+        for gamma, chirality in [
+            (np.array([rt.GAMMA_X_2D, rt.GAMMA_T_2D]), sy),
+            (rt.GAMMA_4D, np.kron(sy, np.eye(2))),
+        ]:
+            d = len(gamma)
+            spin = rng.normal(size=d) + 1j * rng.normal(size=d)
+            left, right = (spin + chirality @ spin) / 2, (spin - chirality @ spin) / 2
+            current = spin.conj() @ gamma @ spin
+            self.assertAlmostEqual(np.linalg.norm(current)**2,
+                                   4 * np.linalg.norm(left)**2 * np.linalg.norm(right)**2)
+            np.testing.assert_allclose(left.conj() @ gamma @ left, 0, atol=1e-14)
+            k = rt.mode_shell(d, 1)
+            h = np.einsum("ka,ast->kst", k, gamma)
+            seeds = rng.normal(size=(len(k), d)) + 1j * rng.normal(size=(len(k), d))
+            coeff = np.einsum("kst,kt->ks", (np.eye(d) + h) / 2, seeds)
+            np.testing.assert_allclose(np.einsum("kst,kt->ks", h, coeff), coeff)
+            pairs = np.einsum("is,ast,jt->ija", coeff.conj(), gamma, coeff)
+            q = k[None, :] - k[:, None]
+            np.testing.assert_allclose((pairs * q).sum(axis=-1), 0, atol=1e-14)
+            transfers, ids = np.unique(q.reshape(-1, d), axis=0, return_inverse=True)
+            currents = np.zeros(transfers.shape, dtype=complex)
+            np.add.at(currents, ids.ravel(), pairs.reshape(-1, d))
+            q2 = (transfers**2).sum(axis=1)
+            self.assertEqual(q2.max(), 4)
+            self.assertGreater(np.linalg.norm(currents[q2 == 4]), 1)
+            power = (abs(currents)**2).sum(axis=1)
+            pairing = (power / (q2 - 4.5)).sum()
+            self.assertLess(pairing, -power.sum() / 4.5)
+
+        # Both time harmonics solve the massive equation even though jt ≡ 0.
+        t = np.arange(16) * np.pi / 8
+        spin = np.stack((np.exp(-1j * t), 1j * np.exp(1j * t)), axis=-1)
+        derivative = spin * [-1j, 1j]
+        np.testing.assert_allclose(1j * derivative @ rt.GAMMA_T_2D, spin)
+        currents = np.einsum("ns,ast,nt->na", spin.conj(),
+                             [rt.GAMMA_T_2D, rt.GAMMA_X_2D], spin)
+        np.testing.assert_allclose(currents[:, 0], 0, atol=1e-15)
+        np.testing.assert_allclose(currents[:, 1], -2 * np.sin(2 * t), atol=1e-15)
+
+    def test_fixed_mass_square_zero_cone_and_sextic_obstruction(self):
+        def shell(a, b, c, d):
+            u = np.zeros((2, 3, 3), complex)
+            u[0, 1, 0], u[1, 1, 2] = a, b
+            u[:, 0, 1] = c * np.array([1, 1]) / np.sqrt(2)
+            u[:, 2, 1] = d * np.array([1, -1]) / np.sqrt(2)
+            return u
+
+        s = 2.5
+        for b, expected in [(0.25, 103/768), (1, -2/3), (np.sqrt((8-np.sqrt(55))/3), 0)]:
+            w4, projected, _ = rt.dirac_shell_jet(shell(1, b, 0, 0), 1, s)
+            self.assertAlmostEqual(w4, expected)
+            self.assertGreater(np.linalg.norm(projected), 0.1)
+        amps = [0.6-0.3j, 1.2j, 1.4, 0.7+0.9j]
+        p, q, r, h = abs(np.array(amps))**2
+        predicted = ((p-q)**2 + (r-h)**2)/(2*s) - (p*q+r*h)/(4-s) - (p+q)*(r+h)/(2-s)
+        self.assertAlmostEqual(rt.dirac_shell_jet(shell(*amps), 1, s)[0], predicted)
+
+        for phase in [0, 0.61, np.pi/2]:
+            u = shell(1, np.exp(1j*phase), 1, 1)
+            w4, projected, w6 = rt.dirac_shell_jet(u, 1, 10/3)
+            self.assertAlmostEqual(w4, 0)
+            np.testing.assert_allclose(projected, 0, atol=2e-14)
+            self.assertAlmostEqual(w6, -63/4)
+
+        # A finite plane wave at fixed m=2, with the free |k|=2 shell still present.
+        plane = shell(np.sqrt(s), 0, 0, 0)
+        force, photon, _ = rt.dirac_interaction(plane, s)
+        np.testing.assert_allclose(force, (1-2)*plane, atol=2e-15)
+        self.assertAlmostEqual(photon[0, 2, 2], -1)
+
+    def test_rotating_wave_full_dirac_and_proca_equations(self):
+        t = np.arange(64) * (2*np.pi/64)
+        freq = np.fft.fftfreq(len(t)) * len(t)
+        def derivative(field, order):
+            return np.fft.ifft((1j * freq[:, None])**order * np.fft.fft(field, axis=0), axis=0)
+
+        for k, m, s, e in [(1, 0.75, 1, 1), (2, 1, 2.5, -1.5)]:
+            psi, photon = rt.rotating_dirac_wave(t, k, m, s, e)
+            force = np.einsum("na,ast,nt->ns", photon, rt.GAMMA_4D, psi)
+            free = 1j * derivative(psi, 1) @ rt.GAMMA_4D[-1].T
+            np.testing.assert_allclose(free - m*psi, e*force, atol=6e-14)
+            current = np.einsum("ns,ast,nt->na", psi.conj(), rt.GAMMA_4D, psi)
+            proca = -derivative(photon, 2) - s*photon
+            proca[:, -1] += derivative(photon, 2)[:, -1]  # longitudinal tt term
+            np.testing.assert_allclose(proca, e*current, atol=4e-13)
+            self.assertGreater(abs(derivative(photon, 1)).max(), 0.4)
+        with self.assertRaises(ValueError):
+            rt.rotating_dirac_wave(t, 1, 1, 2.5)
+
+    def test_rotated_clock_discrete_lines_and_gaussian_response(self):
+        k = rt.mode_shell(4, 90)
+        self.assertEqual(np.count_nonzero(k[:, -1] == 0), 120)
+        axis, diagonal = [0, 0, 0, 1], [1, 0, 0, 1]
+        a = rt.detector_spectrum(k, axis)
+        b = rt.detector_spectrum(k, diagonal)
+        self.assertEqual(len(b[0]), 876)
+        self.assertEqual((sum(b[0] < 0), sum(b[0] == 0)), (189, 32))
+        np.testing.assert_array_equal(
+            np.unique(b[0][b[0] < 0], return_counts=True)[1], [4, 20, 9, 24, 28, 40, 12, 52]
+        )
+        self.assertGreaterEqual(min(rt.detector_spectrum(k, [1, 0, 0, 9])[0]), 0)
+        response = rt.gaussian_detector_response
+        gap = 3/np.sqrt(2)
+        self.assertAlmostEqual(response(gap, 2, *a), 4.91357837e-17, delta=1e-24)
+        self.assertAlmostEqual(response(gap, 2, *b), 1.30365787, places=7)
+        self.assertAlmostEqual(response(gap, 20, *b) / (2*np.pi*20**2), 40/876)
+        self.assertLess(response(gap + 0.3, 30, *b), 1e-25)
+        point = rt.detector_spectrum(k, diagonal, "point-vacuum")
+        self.assertAlmostEqual(response(gap, 2, *point), 1.63930656, places=7)
+        for clock in [axis, diagonal, [1, -0.3, 2.4, 0.7]]:
+            full = rt.detector_spectrum(k, clock, "microcanonical")
+            self.assertEqual(len(full[0]), 1872)
+            self.assertAlmostEqual(response(gap, 2, *full), response(-gap, 2, *full))
+
+    def test_continuum_rotated_clock_density_and_duration(self):
+        radius = np.sqrt(90)
+        for angle in [0, 0.37, np.pi/4, np.pi/2]:
+            def density(z):
+                return rt.shell_frequency_density(z, radius, angle)
+            edge = radius * np.sin(angle)
+            self.assertAlmostEqual(quad(density, -radius, 0, points=[-edge])[0], angle/np.pi)
+            self.assertAlmostEqual(quad(density, 0, radius, points=[edge])[0], 1-angle/np.pi)
+            z = np.linspace(-radius, radius, 29)
+            full = rt.shell_frequency_density(z, radius, angle, hemisphere=False)
+            np.testing.assert_allclose((density(z) + density(-z))/2, full, atol=1e-15)
+        theta, gap = np.pi/4, 3/np.sqrt(2)
+        finite = rt.continuum_detector_response
+        self.assertAlmostEqual(finite(gap, 2, radius, theta), 1.12147894, places=7)
+        self.assertAlmostEqual(finite(gap, 2, radius, 0), 2.94913413e-9, delta=1e-15)
+        self.assertAlmostEqual(finite(gap, 2, radius, theta, hemisphere=False),
+                               finite(-gap, 2, radius, 0, hemisphere=False))
+        rate = finite(gap, 60, radius, theta) / (np.sqrt(np.pi)*60)
+        self.assertAlmostEqual(rate, 2*np.pi*rt.shell_frequency_density(-gap, radius, theta),
+                               delta=1e-6)
 
     def test_reciprocal_bodies_entropy_and_work(self):
         b = 10

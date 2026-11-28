@@ -10,10 +10,18 @@ from itertools import combinations_with_replacement, permutations, product
 from math import isqrt
 
 import numpy as np
-from scipy import fft, optimize
+from scipy import fft, integrate, optimize
 from scipy.special import ellipj, ellipk, xlogy
 
 from orthogonal.riemannian_1d import GAMMA_T_2D, GAMMA_X_2D
+
+
+# Dirac basis, components ordered (x,y,z,t) as in mode_shell.
+_PAULI_Y = np.array([[0, -1j], [1j, 0]])
+GAMMA_4D = np.array([
+    *(np.kron(GAMMA_X_2D, s) for s in (GAMMA_X_2D, _PAULI_Y, GAMMA_T_2D)),
+    np.kron(GAMMA_T_2D, np.eye(2)),
+])
 
 
 def mode_shell(dimension, radius_squared):
@@ -392,14 +400,18 @@ def inversion_branch(directions, signs, cutoff, amplitude, coupling=1.0):
     return amplitude * optimize.newton_krylov(residual, seed, f_tol=1e-12)
 
 
-def dirac_interaction(psi, photon_mass_squared, charge=1.0, external_current=None):
+def dirac_interaction(psi, photon_mass_squared, charge=1.0, external_current=None, *, output_cutoff=None):
     """Return Fourier coefficients of e γ·A ψ, A, and the quartic action at J=0.
 
     ψ has shape (2,2B+1,2B+1), A and J use (t,x) components and cutoff 2B.
     The photon is eliminated over *every* current harmonic of the trial spinor.
+    Set output_cutoff=3*B to also retain the full cubic Dirac force.
     """
     b = (psi.shape[-1] - 1) // 2
-    side = 4 * b + 1
+    c = b if output_cutoff is None else output_cutoff
+    if not 0 <= c <= 3 * b:
+        raise ValueError("Dirac output cutoff must lie between 0 and 3B")
+    side = max(4 * b, 3 * b + c) + 1
     field = _centered_values(psi, side)
     currents = np.stack(
         (abs(field[0]) ** 2 - abs(field[1]) ** 2, 2 * (field[0].conj() * field[1]).real)
@@ -423,7 +435,62 @@ def dirac_interaction(psi, photon_mass_squared, charge=1.0, external_current=Non
     coupled = np.stack((at * field[0] + ax * field[1], ax * field[0] - at * field[1]))
     # The eliminated action includes the external-source cross term and constant.
     action = -0.5 * np.vdot(src, photon).real
-    return charge * _centered_modes(coupled, b), photon, action
+    return charge * _centered_modes(coupled, c), photon, action
+
+
+def _dirac_symbol_2d(psi, k):
+    """i γ·∂ on centered exp(+ik·X) coefficients."""
+    return (
+        -(GAMMA_X_2D @ psi.reshape(2, -1)).reshape(psi.shape) * k[:, None]
+        - (GAMMA_T_2D @ psi.reshape(2, -1)).reshape(psi.shape) * k[None, :]
+    )
+
+
+def dirac_shell_jet(u, radius_squared, photon_mass_squared, charge=1.0):
+    """T² reduced action W4, projected cubic force, and W6 at fixed m=R.
+
+    Input u is a centered free-shell spinor. The returned kernel force uses
+    the full cubic box. The sextic uses all cubic harmonics, including the negative
+    Dirac eigenspace at momenta on the mass shell.
+    """
+    b = (u.shape[-1] - 1) // 2
+    k = np.arange(-b, b + 1)
+    m = np.sqrt(radius_squared)
+    if radius_squared <= 0 or not np.allclose(
+        _dirac_symbol_2d(u, k), m * u, atol=1e-13 * np.linalg.norm(u), rtol=1e-13
+    ):
+        raise ValueError("expected a positive-mass free-shell spinor")
+    c = 3 * b
+    force, _, w4 = dirac_interaction(u, photon_mass_squared, charge, output_cutoff=c)
+    k = np.arange(-c, c + 1)
+    denom = k[:, None]**2 + k**2 - radius_squared
+    symbol_force = _dirac_symbol_2d(force, k)
+    projected = np.where(denom == 0, (force + symbol_force / m) / 2, 0)
+    # (D-m)^(-1)=(D+m)/(|k|²-m²) off shell, -1/(2m) on the other shell eigenspace.
+    corrector = np.divide(
+        symbol_force + m * force, denom, where=denom != 0,
+        out=(projected - force) / (2 * m),
+    )
+    return w4, projected, -np.vdot(force, corrector).real
+
+
+def rotating_dirac_wave(t, k, mass, photon_mass_squared, charge=1.0):
+    """Exact homogeneous 4-spinor and real (Ax,Ay,Az,At) on the 2π torus.
+
+    Component indices come last. k is an allowed positive temporal integer.
+    """
+    if k <= 0 or int(k) != k or mass <= 0 or photon_mass_squared <= 0 or charge == 0:
+        raise ValueError("expected positive integer k, positive masses and nonzero charge")
+    r2 = (k - mass) * (4 * k**2 - photon_mass_squared) / (2 * charge**2)
+    if r2 <= 0:
+        raise ValueError("a nonzero rotating wave requires r²>0")
+    phase = k * np.asarray(t)
+    zero = np.zeros_like(phase)
+    psi = np.sqrt(r2) * np.stack((np.exp(-1j * phase), zero, zero, np.exp(1j * phase)), axis=-1)
+    photon = (k - mass) / charge * np.stack(
+        (np.cos(2 * phase), np.sin(2 * phase), zero, zero), axis=-1
+    )
+    return psi, photon
 
 
 class StandingDiracBranch:
@@ -467,10 +534,7 @@ class StandingDiracBranch:
     def residual(self, point):
         psi = self.spinor(point)
         interaction, _, _ = dirac_interaction(psi, self.m2, self.e, self.external)
-        free = (
-            -(GAMMA_X_2D @ psi.reshape(2, -1)).reshape(psi.shape) * self.k[:, None]
-            - (GAMMA_T_2D @ psi.reshape(2, -1)).reshape(psi.shape) * self.k[None, :]
-        )
+        free = _dirac_symbol_2d(psi, self.k)
         return free - point[-1] * psi - interaction
 
     def step(self, point, tangent, distance):
@@ -484,6 +548,70 @@ class StandingDiracBranch:
         if np.max(abs(self.residual(solution))) > 1e-10:
             raise RuntimeError("full Dirac residual failed")
         return solution
+
+
+def detector_spectrum(modes, clock, measure="hemisphere"):
+    """Signed proper frequencies and weights on a finite shell, with W(0)=1.
+
+    Time is last. 'hemisphere' uses equal weights at kt>0, 'point-vacuum'
+    uses canonical 1/kt weights there, and 'microcanonical' uses all modes.
+    Pass integer clock directions for exact cancellations on rational slopes.
+    """
+    k = np.asarray(modes)
+    clock = np.asarray(clock, dtype=float)
+    speed = np.linalg.norm(clock)
+    if k.ndim != 2 or clock.shape != (k.shape[1],) or not np.isfinite(speed) or speed == 0:
+        raise ValueError("expected a nonzero clock direction of the shell dimension")
+    if measure in ("hemisphere", "point-vacuum"):
+        k = k[k[:, -1] > 0]
+    elif measure != "microcanonical":
+        raise ValueError("unknown shell measure")
+    if not len(k):
+        raise ValueError("the selected measure has empty support")
+    weights = 1.0 / k[:, -1] if measure == "point-vacuum" else np.ones(len(k))
+    return (k @ clock) / speed, weights / weights.sum()
+
+
+def gaussian_detector_response(gap, duration, frequencies, weights):
+    """Leading response for exp(-τ²/(2T²)), with unit detector coupling.
+
+    Positive gaps excite, negative gaps de-excite. Divide by √π T for the
+    response per effective duration. Accepts scalar or array gaps.
+    """
+    if duration <= 0:
+        raise ValueError("expected positive Gaussian duration")
+    mismatch = np.asarray(gap)[..., None] + np.asarray(frequencies)
+    return 2 * np.pi * duration**2 * (np.exp(-(duration * mismatch)**2) @ weights)
+
+
+def shell_frequency_density(omega, radius, theta, *, hemisphere=True):
+    """Proper-frequency density for uniform area on S³ or its kt>0 hemisphere."""
+    if radius <= 0 or not 0 <= theta <= np.pi / 2:
+        raise ValueError("expected positive radius and 0≤θ≤π/2")
+    z = np.asarray(omega)
+    chord = np.sqrt(np.maximum((radius - z) * (radius + z), 0))
+    if hemisphere and theta < np.pi / 2:
+        if theta == 0:
+            chord = chord * (1 + np.sign(z))
+        else:
+            chord = chord + np.clip(z * np.cos(theta) / np.sin(theta), -chord, chord)
+    return 2 * chord / (np.pi * radius**2)
+
+
+def continuum_detector_response(gap, duration, radius, theta, *, hemisphere=True):
+    """Finite Gaussian response integrated against the S³ projection density."""
+    if duration <= 0:
+        raise ValueError("expected positive Gaussian duration")
+    def integrand(z):
+        density = shell_frequency_density(z, radius, theta, hemisphere=hemisphere)
+        return density * np.exp(-(duration * (gap + z))**2)
+
+    # Resolve both cap boundaries and a narrow Gaussian even for long exposures.
+    edge = radius * np.sin(theta)
+    knots = [-edge, edge, -gap, -gap - 8 / duration, -gap + 8 / duration]
+    points = sorted({z for z in knots if -radius < z < radius})
+    area, _ = integrate.quad(integrand, -radius, radius, points=points, epsabs=1e-13)
+    return 2 * np.pi * duration**2 * area
 
 
 class PatchDetector:
