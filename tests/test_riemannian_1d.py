@@ -250,6 +250,23 @@ class TestRiemannian1D(unittest.TestCase):
         self.assertAlmostEqual(res.J[-1] / float(J_asymp), 1.0, delta=2e-3)
         self.assertAlmostEqual(res.dA_x[-1] / (0.5 * res.A_x[-1] ** 2), 1.0, delta=2e-3)
 
+        # Contrast with the exact small-data saddle barrier E_crit = m^2 m_ph^2 / (2 e^2) = 0.5
+        # at N_crit = m m_ph^2 / e^2 = 1.0:
+        # Sub-saddle state (N(0) = 0.32 < 1.0, E_0 < 0.5) stays globally trapped:
+        sub = evolve_dirac_proca_k0(
+            psi0=(0.4 + 0.0j, 0.4j),
+            A_x0=0.2,
+            dA_x0=0.1,
+            m=1.0,
+            m_ph=1.0,
+            e=1.0,
+            t_max=30.0,
+            A_threshold=50.0,
+        )
+        self.assertFalse(sub.reached_threshold)
+        self.assertLess(sub.energies[0], 0.5)
+        self.assertLess(float(np.max(sub.N)), 1.0)
+
     def test_torus_2d_bvp_acausal_precursors_and_fredholm_obstruction(self) -> None:
         # 1. Non-resonant T^2: L_x = 2*pi, L_t = 2*pi, m = 1.35 (1.35^2 = 1.8225 not in Z^2).
         grid = TorusGrid2D(L_x=2.0 * np.pi, L_t=2.0 * np.pi, N_x=32, N_t=32)

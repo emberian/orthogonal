@@ -109,10 +109,13 @@ $$\dot N = 2 e A_x K, \qquad \dot J = -2 m K, \qquad \dot K = 2 m J + 2 e A_x N,
 with conserved energy
 $$E_{\text{tot}} = \tfrac{1}{2}\dot A_x^2 + \tfrac{1}{2}m_{\text{ph}}^2 A_x^2 + m N + e A_x J = E_0.$$
 
-**Theorem 3.1 (Unboundedness Below and Universal $k = 0$ Blowup Asymptotics).**
-1. *For any $m > 0, m_{\text{ph}} > 0, e \neq 0$, $E_{\text{tot}}$ is unbounded below on the neutral manifold $\{Q = 0\}$: setting $\psi_1 = r$, $\psi_2 = \pm r$ ($Q = 0, N = 2r^2, J = \pm 2r^2$), $\dot A_x = 0$, and $A_x = -e J / m_{\text{ph}}^2$ gives*
+**Theorem 3.1 (Small-Data Saddle Well, Unboundedness Below, and Universal $k = 0$ Blowup).**
+1. *Small-data coercive trapping ($\Lambda < \min(m, m_{\text{ph}})$):* On $PW_{\Lambda_\psi} \times PW_{\Lambda_A}$ with $\Lambda_\psi < m$ and $\Lambda_A < m_{\text{ph}}$, the quadratic part of $E_{\text{tot}}$ satisfies
+   $$E_{\text{tot}}^{(2)} \ge (m - \Lambda_\psi)\|\psi\|_{L^2}^2 + \tfrac{1}{2}\big(1 - \Lambda_A^2/m_{\text{ph}}^2\big)\|E_x\|_{L^2}^2 + \tfrac{1}{2}m_{\text{ph}}^2\|A_x\|_{L^2}^2,$$
+   while the cubic/quartic interaction terms are $O(\|(\psi, A_x, E_x)\|_{L^2}^3 + \|\psi\|_{L^2}^4)$ by Bernstein's inequality, trapping sufficiently small-norm initial data globally in time. At $k = 0$, completing the square in $A_x$ gives the exact lower envelope $E_{\text{tot}} \ge m N - \frac{e^2}{2 m_{\text{ph}}^2} N^2$, with saddle barrier $E_{\text{crit}} = \frac{m^2 m_{\text{ph}}^2}{2 e^2}$ at $N_{\text{crit}} = \frac{m m_{\text{ph}}^2}{e^2}$: every trajectory with $N(0) < N_{\text{crit}}$ and $E_0 < E_{\text{crit}}$ satisfies $N(t) < N_{\text{crit}}$ for all $t \in \mathbb{R}$ (`diracProcaK0_small_data_trapped` in `lean/Orthogonal/Dirac.lean`).
+2. *Unboundedness below for large data:* For any $m > 0, m_{\text{ph}} > 0, e \neq 0$, $E_{\text{tot}}$ is unbounded below on the neutral manifold $\{Q = 0\}$: setting $\psi_1 = r$, $\psi_2 = \pm r$ ($Q = 0, N = 2r^2, J = \pm 2r^2$), $\dot A_x = 0$, and $A_x = -e J / m_{\text{ph}}^2$ gives
    $$E_{\text{tot}} = 2 m r^2 - \frac{2 e^2}{m_{\text{ph}}^2} r^4 \to -\infty \quad (r \to \infty).$$
-2. *Whenever $m > 0$ and $e \neq 0$, the coupled $k = 0$ ODE admits finite-time blowup solutions as $\tau := t_* - t \to 0^+$ with universal leading-order asymptotics (independent of $m_{\text{ph}}$):*
+3. *Universal $(t_* - t)^{-4}$ blowup beyond the saddle:* Whenever $m > 0$ and $e \neq 0$, trajectories escaping over the saddle (including states with positive energy $0 < E_0 < E_{\text{crit}}$ initialised on the outer slope $N(0) > N_{\text{crit}}$) blow up in finite time as $\tau := t_* - t \to 0^+$ with universal leading-order asymptotics (independent of $m_{\text{ph}}$):
    $$A_x(t) = \frac{2}{e\tau} + O(\tau), \quad N(t) = \frac{6}{m e^2 \tau^4} + O(\tau^{-2}), \quad K(t) = \frac{6}{m e^2 \tau^4} + O(\tau^{-2}), \quad J(t) = -\frac{4}{e^2 \tau^3} + O(\tau^{-1}).$$
 
 *Verification of leading and subleading balances:*

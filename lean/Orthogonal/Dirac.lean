@@ -8,6 +8,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Add
 public import Mathlib.Analysis.Calculus.Deriv.Mul
 public import Mathlib.Analysis.Calculus.Deriv.Pow
 public import Mathlib.Analysis.Calculus.Deriv.Inv
+public import Mathlib.Topology.Order.IntermediateValue
 public import Mathlib.Tactic
 
 /-!
@@ -446,6 +447,90 @@ theorem diracProcaK0Energy_unbounded_below {m mph e : ℝ}
       mul_lt_mul_of_neg_right hr2_gt_one hneg_fac
     have habsB : -|B| ≤ B := neg_abs_le B
     linarith
+
+/-- Pointwise Cauchy–Schwarz bound `(2 Re(conj ψ₁ · ψ₂))² ≤ (‖ψ₁‖² + ‖ψ₂‖²)²` between spatial
+Dirac current `J` and spinor norm density `N`. -/
+theorem diracCurrent_sq_le_norm_sq_sum (ψ₁ ψ₂ : ℂ) :
+    (2 * (conj ψ₁ * ψ₂).re) ^ 2 ≤ (‖ψ₁‖ ^ 2 + ‖ψ₂‖ ^ 2) ^ 2 := by
+  have h1 : ‖ψ₁‖ ^ 2 = ψ₁.re ^ 2 + ψ₁.im ^ 2 := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    ring
+  have h2 : ‖ψ₂‖ ^ 2 = ψ₂.re ^ 2 + ψ₂.im ^ 2 := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    ring
+  have hre : (conj ψ₁ * ψ₂).re = ψ₁.re * ψ₂.re + ψ₁.im * ψ₂.im := by
+    simp
+  rw [h1, h2, hre]
+  have hdiff : 0 ≤ ((ψ₁.re - ψ₂.re) ^ 2 + (ψ₁.im - ψ₂.im) ^ 2) *
+      ((ψ₁.re + ψ₂.re) ^ 2 + (ψ₁.im + ψ₂.im) ^ 2) := by positivity
+  nlinarith [hdiff]
+
+/-- Completing the square in `A_x` bounds `diracProcaK0Energy` below by the effective radial
+envelope `m N - (e² / (2 m_ph²)) N²` where `N = ‖ψ₁‖² + ‖ψ₂‖²`. -/
+theorem diracProcaK0Energy_ge_envelope {m mph e : ℝ} (hmph : 0 < mph)
+    (ψ₁ ψ₂ : ℂ) (Ax dAx : ℝ) :
+    m * (‖ψ₁‖ ^ 2 + ‖ψ₂‖ ^ 2) - e ^ 2 / (2 * mph ^ 2) * (‖ψ₁‖ ^ 2 + ‖ψ₂‖ ^ 2) ^ 2 ≤
+      diracProcaK0Energy m mph e ψ₁ ψ₂ Ax dAx := by
+  unfold diracProcaK0Energy
+  set N : ℝ := ‖ψ₁‖ ^ 2 + ‖ψ₂‖ ^ 2
+  set J : ℝ := 2 * (conj ψ₁ * ψ₂).re
+  have hJN : J ^ 2 ≤ N ^ 2 := diracCurrent_sq_le_norm_sq_sum ψ₁ ψ₂
+  have hmph0 : mph ≠ 0 := ne_of_gt hmph
+  have hmph2 : 0 < 2 * mph ^ 2 := by positivity
+  have hsq_Ax : 0 ≤ (1 / 2 : ℝ) * mph ^ 2 * (Ax + e * J / mph ^ 2) ^ 2 := by positivity
+  have hid : (1 / 2 : ℝ) * mph ^ 2 * Ax ^ 2 + e * Ax * J =
+      (1 / 2 : ℝ) * mph ^ 2 * (Ax + e * J / mph ^ 2) ^ 2 - e ^ 2 / (2 * mph ^ 2) * J ^ 2 := by
+    field_simp [hmph0]
+    ring
+  have hdAx : 0 ≤ (1 / 2 : ℝ) * dAx ^ 2 := by positivity
+  have he2_nonneg : 0 ≤ e ^ 2 / (2 * mph ^ 2) := div_nonneg (sq_nonneg e) (le_of_lt hmph2)
+  have hJ_le : e ^ 2 / (2 * mph ^ 2) * J ^ 2 ≤ e ^ 2 / (2 * mph ^ 2) * N ^ 2 :=
+    mul_le_mul_of_nonneg_left hJN he2_nonneg
+  linarith
+
+/-- **Saddle-Barrier Lower Bound at `N_crit = m m_ph² / e²`**:
+On the sphere `‖ψ₁‖² + ‖ψ₂‖² = m m_ph² / e²`, `diracProcaK0Energy ≥ m² m_ph² / (2 e²)`. -/
+theorem diracProcaK0Energy_saddle_barrier {m mph e : ℝ}
+    (hmph : 0 < mph) (he : e ≠ 0) (ψ₁ ψ₂ : ℂ) (Ax dAx : ℝ)
+    (hN : ‖ψ₁‖ ^ 2 + ‖ψ₂‖ ^ 2 = m * mph ^ 2 / e ^ 2) :
+    m ^ 2 * mph ^ 2 / (2 * e ^ 2) ≤ diracProcaK0Energy m mph e ψ₁ ψ₂ Ax dAx := by
+  have henv := diracProcaK0Energy_ge_envelope (m := m) (e := e) hmph ψ₁ ψ₂ Ax dAx
+  rw [hN] at henv
+  have hmph0 : mph ≠ 0 := ne_of_gt hmph
+  have heq : m * (m * mph ^ 2 / e ^ 2) - e ^ 2 / (2 * mph ^ 2) * (m * mph ^ 2 / e ^ 2) ^ 2 =
+      m ^ 2 * mph ^ 2 / (2 * e ^ 2) := by
+    field_simp [hmph0, he]
+    ring
+  linarith
+
+/-- **Global Small-Data Trapping Below the `k = 0` Saddle Barrier**:
+Along any continuous trajectory `(ψ₁(t), ψ₂(t), A_x(t), dA_x(t))` on `ℝ` with conserved energy
+`E(t) ≤ E₀ < m² m_ph² / (2 e²)` and initial spinor norm `N(0) < m m_ph² / e²`, the spinor norm
+remains strictly trapped below `m m_ph² / e²` for ALL `t : ℝ`. -/
+theorem diracProcaK0_small_data_trapped {m mph e E0 : ℝ}
+    (hmph : 0 < mph) (he : e ≠ 0)
+    (hE0 : E0 < m ^ 2 * mph ^ 2 / (2 * e ^ 2))
+    {ψ₁ ψ₂ : ℝ → ℂ} {Ax dAx : ℝ → ℝ}
+    (hcontN : Continuous (fun s => ‖ψ₁ s‖ ^ 2 + ‖ψ₂ s‖ ^ 2))
+    (hN0 : ‖ψ₁ 0‖ ^ 2 + ‖ψ₂ 0‖ ^ 2 < m * mph ^ 2 / e ^ 2)
+    (hE : ∀ s, diracProcaK0Energy m mph e (ψ₁ s) (ψ₂ s) (Ax s) (dAx s) ≤ E0)
+    (t : ℝ) :
+    ‖ψ₁ t‖ ^ 2 + ‖ψ₂ t‖ ^ 2 < m * mph ^ 2 / e ^ 2 := by
+  by_contra hlt
+  have hnot : m * mph ^ 2 / e ^ 2 ≤ ‖ψ₁ t‖ ^ 2 + ‖ψ₂ t‖ ^ 2 := le_of_not_gt hlt
+  set Ncrit : ℝ := m * mph ^ 2 / e ^ 2
+  set N : ℝ → ℝ := fun s => ‖ψ₁ s‖ ^ 2 + ‖ψ₂ s‖ ^ 2
+  rcases le_total 0 t with ht0 | ht_neg
+  · have hmem : Ncrit ∈ N '' Set.Icc 0 t :=
+      intermediate_value_Icc ht0 hcontN.continuousOn ⟨le_of_lt hN0, hnot⟩
+    rcases hmem with ⟨s, _, hsN⟩
+    have hbar := diracProcaK0Energy_saddle_barrier (m := m) hmph he (ψ₁ s) (ψ₂ s) (Ax s) (dAx s) hsN
+    linarith [hE s]
+  · have hmem : Ncrit ∈ N '' Set.Icc t 0 :=
+      intermediate_value_Icc' ht_neg hcontN.continuousOn ⟨le_of_lt hN0, hnot⟩
+    rcases hmem with ⟨s, _, hsN⟩
+    have hbar := diracProcaK0Energy_saddle_barrier (m := m) hmph he (ψ₁ s) (ψ₂ s) (Ax s) (dAx s) hsN
+    linarith [hE s]
 
 /-! ## 3. Exact `k = 0` Stokes ODE & Universal `(t_* - t)⁻⁴` Blowup Asymptotics -/
 
