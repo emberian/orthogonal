@@ -35,6 +35,9 @@ Companion to `HORSESHIT.md`. Where `HORSESHIT.md` records every shortcut and unp
 - **Tools:** Rust crate using `faer` (generalised Schur / polynomial eigenvalue solver for spatial decay roots $\kappa(k_\parallel, s)$) + `rayon`.
 
 ### 2. Closing the Prose-to-Lean Gap (`lean/Orthogonal/`)
+
+Expedition F completed items 1–3 below, including strict comparison for nonzero spatial modes and the rational-direction sharpness witness. Item 4 and hypothesis-mutation testing remain open. [Blowup comparison](lean/Orthogonal/DiracBlowup.lean) · [Continuum results](lean/Orthogonal/DichronautsContinuum.lean) · [Axiom audit](lean/Orthogonal/AxiomAudit.lean)
+
 - **The goal:** Upgrade `lean/` from algebraic skeletons to complete machine-checked proofs of the main theorems, guarded by a compile-time `#assert_axioms` target and hypothesis-mutation tests:
   1. **Full $k = 0$ ODE finite-time blowup (`Dirac.lean`):** Formalise positivity of the Proca Volterra kernel $G(s) = (1 - \cos(m_{\text{ph}} s))/m_{\text{ph}}^2 \ge 0$ on $a''' + m_{\text{ph}}^2 a' = 2emY$ and the comparison barrier $Y(t) \ge D(T - t)^{-4}$, proving by contradiction with ODE continuation that maximal existence time $t_* \le T < \infty$.
   2. **2D zero-stress hyperelasticity no-go (`Dichronauts.lean`):** Prove over `ℝ` that for *every* $(c_{11}, c_{22}, c_{33}, c_{12}, c_{13}, c_{23}) \in \mathbb{R}^6$, $\inf_{\theta \in [0,\pi]} \min(\operatorname{tr} B(\theta), \det B(\theta), \Delta(B)(\theta)) \le 0$.

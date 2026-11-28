@@ -6,6 +6,7 @@ defaultTargets = ["Orthogonal"]
 [leanOptions]
 pp.unicode.fun = true
 autoImplicit = false
+warningAsError = true
 
 [[require]]
 name = "mathlib"

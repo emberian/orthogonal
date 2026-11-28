@@ -4,20 +4,13 @@ A candid audit of where the proofs, models, and numerics in this repository stil
 
 ---
 
-## 1. The Lean 4 Proofs Cover the Algebraic Skeletons, Not the Flagship Continuum Theorems
+## 1. Which Continuum Claims Still Need Lean Proofs?
 
-`lean/` (zero `sorry`) is real as far as it goes—and after fixing a Wave-1 vacuity slip where `riemannian_spin_statistics_trilemma` discarded its first hypothesis `{b, b*} = 1` and reduced to a 2-way dilemma (caught in colleague review; now replaced in `Dirac.lean` by the true 3-horn trilemma with explicit 2-out-of-3 consistency witnesses, alongside deriving `Dichronauts.lean`'s isotropic symbols directly from Hookean strain energy), what it **still does not** prove is just as important:
+1. **Dirac–Proca blowup.** For $e=m=m_{\rm ph}=1$, the finite data $a=10$, $a'=20$, $J=-90$, $K=320$, $N=\sqrt{90^2+320^2}$ exclude a regular solution through $T=1/2$ at both $k=0$ and $k=1/2$. The Volterra comparison gives strict lower bounds on $a$ and $K$ up to any earlier regular endpoint. Determining the actual singular time and proving the leading Laurent asymptotics for an exact trajectory remain open in Lean. [Full ODE and comparison](lean/Orthogonal/DiracBlowup.lean) · [Laurent balances](lean/Orthogonal/Dirac.lean)
 
-1. **Leading blowup ansatz $\neq$ an ODE blowup proof in Lean (`lean/Orthogonal/Dirac.lean`):**
-   - We proved in Lean that the leading Laurent profile $A_x(\tau) = \frac{2}{e\tau}$, $N(\tau) = K(\tau) = \frac{6}{m e^2 \tau^4}$, $J(\tau) = -\frac{4}{e^2 \tau^3}$ ($\tau = t_* - t$) balances the leading-order Stokes–Proca derivatives and cancels the $O(\tau^{-4})$ pole in $\frac{1}{2}\dot A_x^2 + m N + e A_x J = 0$.
-   - We **did not** yet prove in Lean that an actual solution of the *full* $k = 0$ ODE (retaining $-m_{\text{ph}}^2 A_x$ and $+2m J$) blows up in finite time from smooth initial data. (Note also that Wave-1 `notes/interacting-1d.md` omitted the comparison proof itself; GPT-6.2 Astra's Volterra comparison proof via $(1 - \cos(m_{\text{ph}} s))/m_{\text{ph}}^2 \ge 0$ in `reviews/wave1-astra-orthogonal.md` is now included in `notes/interacting-1d.md`, and still awaits formalisation in `Dirac.lean`.)
+2. **Dichronauts elasticity.** The planar no-go covers every symmetric modulus and the sharp tensor passes the positive-real spectrum test at every rational direction. The supported 3D bulk example has separated speeds, and the scalar negative-energy Kelvin–Voigt mode has a growing real root at high frequency. The stronger theorem forcing a nonpositive real eigenvalue in every dimension, the supported-block Lyapunov estimate and the coupled viscosity criterion $H(n)v_-(n)=0$ remain prose results. [Continuum theorems](lean/Orthogonal/DichronautsContinuum.lean) · [General statements](notes/dichronauts-matter.md)
 
-2. **The flagship *Dichronauts* theorems are in `notes/dichronauts-matter.md`, not in `Dichronauts.lean`:**
-   - `lean/Orthogonal/Dichronauts.lean` derives the $SO(2,1)$-**isotropic** Lamé acoustic quadratic form and proves its ultrahyperbolic no-go theorem.
-   - It **does not** yet formalise **Theorem 3.2** (that *no* stress-free $S^{AB} = 0$, $SO^+(d-1, 1)$-objective hyperelastic tensor $C^{ABCD}$ has spectrum avoiding $(-\infty, 0]$ across $S^{d-1}$—for which GPT-6.2 Astra's blind review `reviews/wave2-blind-astra-thm32.md` now supplies a 5-line purely algebraic proof in 2D!), nor GPT-6.2 Astra's **Theorem 3.3** ($b$-matrix speeds $\omega_1^2 > \omega_2^2 > \omega_3^2 \ge 1$) and **Theorem 4.1** (Kelvin–Voigt UV blowup and $H(n)v_-(n) = 0$).
-
-3. **No compile-time axiom/vacuity gate in `lean/`:**
-   - We checked `#print axioms` manually over `lake env lean --stdin`, rather than wiring an automated umbrella `#assert_axioms` target and mutation checks that fail `lake build` if a hypothesis becomes dead.
+3. **Axioms and hypotheses.** The default build checks the transitive axiom lists of the expedition's flagship theorems and treats compiler warnings as errors. Testing whether a theorem still captures its intended hypotheses remains a separate task, as the Wave-1 spin-statistics trilemma illustrated. [Compile-time checks](lean/Orthogonal/AxiomAudit.lean)
 
 ---
 
