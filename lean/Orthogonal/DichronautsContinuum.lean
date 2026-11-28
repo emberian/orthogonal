@@ -220,6 +220,74 @@ theorem stress_free_plane_no_go (M : Modulus) (hM : M.IsSymm) :
   rw [ht] at hgood
   exact ⟨hgood.1, by linarith [hgood.2.1], by linarith [hgood.2.2]⟩
 
+/-! ## Nonpositive prestress and transverse arch modes -/
+
+def prestressForm (S : PlaneMatrix) (x y : ℝ) : ℝ :=
+  x * (S 0 0 * x + S 0 1 * y) + y * (S 1 0 * x + S 1 1 * y)
+
+def acousticQWithPrestress (M : Modulus) (S : PlaneMatrix) (x y : ℝ) : PlaneMatrix :=
+  prestressForm S x y • planeMetric + acousticQ M x y
+
+def acousticBWithPrestress (M : Modulus) (S : PlaneMatrix) (x y : ℝ) : PlaneMatrix :=
+  planeMetric * acousticQWithPrestress M S x y
+
+theorem acousticBWithPrestress_shift (M : Modulus) (S : PlaneMatrix) (x y : ℝ) :
+    acousticBWithPrestress M S x y = prestressForm S x y • 1 + acousticB M x y := by
+  have hg : planeMetric * planeMetric = 1 := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> norm_num [planeMetric, Matrix.mul_apply, Fin.sum_univ_two]
+  simp [acousticBWithPrestress, acousticQWithPrestress, acousticB, mul_add, hg]
+
+private theorem plane_shift_invariants (B : PlaneMatrix) (s : ℝ) :
+    (s • (1 : PlaneMatrix) + B).trace = 2*s + B.trace ∧
+    (s • (1 : PlaneMatrix) + B).det = s*(s + B.trace) + B.det := by
+  simp [Matrix.trace, Fin.sum_univ_two, Matrix.det_fin_two]
+  constructor <;> ring
+
+/-- The bad covector for the stress-free modulus also fails after any
+nonpositive scalar shift. Only the quadratic part of the prestress enters. -/
+theorem nonpos_prestress_plane_no_go (M : Modulus) (hM : M.IsSymm) (S : PlaneMatrix)
+    (hS : ∀ x y, prestressForm S x y ≤ 0) :
+    ∃ x y : ℝ, (x ≠ 0 ∨ y ≠ 0) ∧
+      let B := acousticBWithPrestress M S x y
+      B.trace ≤ 0 ∨ B.det ≤ 0 ∨ B.trace^2 - 4*B.det < 0 := by
+  obtain ⟨x, y, hn, h⟩ := stress_free_plane_no_go M hM
+  refine ⟨x, y, hn, ?_⟩
+  dsimp only at h ⊢
+  rw [acousticBWithPrestress_shift]
+  let B := acousticB M x y
+  let s := prestressForm S x y
+  obtain ⟨ht, hd⟩ := plane_shift_invariants B s
+  rw [ht, hd]
+  have hs : s ≤ 0 := hS x y
+  change B.trace ≤ 0 ∨ B.det ≤ 0 ∨ B.trace^2 - 4*B.det < 0 at h
+  rcases h with h | h | h
+  · exact Or.inl (by linarith)
+  · by_cases ht' : 2*s + B.trace ≤ 0
+    · exact Or.inl ht'
+    · have hsum : 0 ≤ s + B.trace := by linarith
+      exact Or.inr (Or.inl (add_nonpos (mul_nonpos_of_nonpos_of_nonneg hs hsum) h))
+  · exact Or.inr (Or.inr (by linarith only [h]))
+
+/-- Ring thrust in the tangent direction has a negative-square quadratic form. -/
+theorem compressive_ring_prestress (H : ℝ) (hH : 0 ≤ H) (r : Fin 2 → ℝ) (x y : ℝ) :
+    prestressForm ((-H) • Matrix.vecMulVec r r) x y ≤ 0 := by
+  calc
+    _ = -H * (r 0*x + r 1*y)^2 := by simp [prestressForm, Matrix.vecMulVec]; ring
+    _ ≤ 0 := mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hH) (sq_nonneg _)
+
+theorem compressive_arch_transverse_buckling {T m : ℝ} (hT : T < 0) (hm : 0 < m)
+    {N q : ℕ} (hN : 2 ≤ N) (hq : 1 ≤ q) (hqN : q ≤ N - 1) :
+    (4*T/m) * Real.sin (q * Real.pi / (2*N))^2 < 0 := by
+  have hq' : 0 < (q : ℝ) := by exact_mod_cast hq
+  have hqN' : (q : ℝ) < N := by exact_mod_cast (show q < N by omega)
+  have hp := Real.pi_pos
+  have hs : 0 < Real.sin (q * Real.pi / (2*N)) := by
+    apply Real.sin_pos_of_pos_of_lt_pi (by positivity)
+    apply (div_lt_iff₀ (by positivity)).2
+    nlinarith [mul_lt_mul_of_pos_right hqN' hp, mul_pos hq' hp]
+  exact mul_neg_of_neg_of_pos (div_neg_of_neg_of_pos (by linarith) hm) (sq_pos_of_pos hs)
+
 def sharpModulus : Modulus := !![3, 1, 0; 1, 0, -1; 0, -1, -3]
 
 theorem sharpModulus_symmetric : sharpModulus.IsSymm := by
@@ -377,6 +445,150 @@ theorem passive_damper_uv {m η c₀ : ℝ} (hm : 0 < m) (hη : 0 < η) :
   have h := Real.sq_sqrt hΔ
   dsimp [Δ] at *
   linear_combination -h
+
+/-! ## Compact rotations of an ellipsoidal acoustic sheet -/
+
+def labA (θ cu : ℝ) := Real.cos θ ^ 2 - cu^2 * Real.sin θ ^ 2
+def labB (θ cu ku : ℝ) := -2 * (1 + cu^2) * Real.sin θ * Real.cos θ * ku
+def transverseEnergy (cx cy kx ky : ℝ) := cx^2*kx^2 + cy^2*ky^2
+def labC (θ cx cy cu kx ky ku : ℝ) :=
+  (Real.sin θ ^ 2 - cu^2 * Real.cos θ ^ 2)*ku^2 - transverseEnergy cx cy kx ky
+
+/-- The same real-coefficient dispersion polynomial evaluated at real or complex frequency. -/
+def labDispersionQuad {K : Type*} [CommRing K] [Algebra ℝ K] (θ cx cy cu kx ky ku : ℝ)
+    (ω : K) : K :=
+  algebraMap ℝ K (labA θ cu) * ω^2 + algebraMap ℝ K (labB θ cu ku) * ω +
+    algebraMap ℝ K (labC θ cx cy cu kx ky ku)
+
+def labDiscriminant (θ cx cy cu kx ky ku : ℝ) :=
+  discrim (labA θ cu) (labB θ cu ku) (labC θ cx cy cu kx ky ku)
+
+theorem labDiscriminant_eq (θ cx cy cu kx ky ku : ℝ) :
+    labDiscriminant θ cx cy cu kx ky ku =
+      4 * (cu^2 * ku^2 + labA θ cu * transverseEnergy cx cy kx ky) := by
+  unfold labDiscriminant discrim labA labB labC
+  linear_combination 4 * cu^2 * ku^2 * (Real.sin θ ^ 2 + Real.cos θ ^ 2 + 1) *
+    Real.sin_sq_add_cos_sq θ
+
+private theorem two_frequencies {θ cx cy cu kx ky ku : ℝ} (ha : labA θ cu ≠ 0)
+    (hd : 0 < labDiscriminant θ cx cy cu kx ky ku) :
+    ∃ ω₁ ω₂ : ℝ, ω₁ < ω₂ ∧ labDispersionQuad θ cx cy cu kx ky ku ω₁ = 0 ∧
+      labDispersionQuad θ cx cy cu kx ky ku ω₂ = 0 := by
+  let d := labDiscriminant θ cx cy cu kx ky ku
+  let a := labA θ cu
+  let b := labB θ cu ku
+  let p := (-b + Real.sqrt d) / (2*a)
+  let q := (-b - Real.sqrt d) / (2*a)
+  have roots (w : ℝ) : labDispersionQuad θ cx cy cu kx ky ku w = 0 ↔ w = p ∨ w = q := by
+    simpa [labDispersionQuad, sq, p, q, a, b] using
+      quadratic_eq_zero_iff ha (Real.mul_self_sqrt hd.le).symm w
+  have hne : p ≠ q := by
+    intro he
+    have he' := (div_left_inj' (show 2*a ≠ 0 from mul_ne_zero two_ne_zero ha)).mp he
+    linarith [Real.sqrt_pos.2 hd]
+  have hp := (roots p).2 (Or.inl rfl)
+  have hq := (roots q).2 (Or.inr rfl)
+  rcases lt_or_gt_of_ne hne with h | h
+  · exact ⟨p, q, h, hp, hq⟩
+  · exact ⟨q, p, h, hq, hp⟩
+
+private theorem transverseEnergy_pos {cx cy kx ky : ℝ} (hx : 0 < cx) (hy : 0 < cy)
+    (hn : kx ≠ 0 ∨ ky ≠ 0) : 0 < transverseEnergy cx cy kx ky := by
+  unfold transverseEnergy
+  rcases hn with h | h <;> positivity
+
+/-- A subcritical clock has two distinct real frequencies on each nonzero spatial mode. -/
+theorem compact_rotation_subcritical {θ cx cy cu : ℝ} (hx : 0 < cx) (hy : 0 < cy)
+    (hu : 0 < cu) (hclock : cu * |Real.sin θ| < Real.cos θ) :
+    0 < labA θ cu ∧ ∀ kx ky ku : ℝ, (kx ≠ 0 ∨ ky ≠ 0 ∨ ku ≠ 0) →
+      0 < labDiscriminant θ cx cy cu kx ky ku ∧
+      ∃ ω₁ ω₂ : ℝ, ω₁ < ω₂ ∧ labDispersionQuad θ cx cy cu kx ky ku ω₁ = 0 ∧
+        labDispersionQuad θ cx cy cu kx ky ku ω₂ = 0 := by
+  have ha : 0 < labA θ cu := by
+    have h := mul_self_lt_mul_self (mul_nonneg hu.le (abs_nonneg _)) hclock
+    simpa [labA, sub_pos, ← sq, mul_pow] using h
+  refine ⟨ha, ?_⟩
+  intro kx ky ku hn
+  have hd : 0 < labDiscriminant θ cx cy cu kx ky ku := by
+    rw [labDiscriminant_eq]
+    by_cases ht : kx ≠ 0 ∨ ky ≠ 0
+    · have := transverseEnergy_pos hx hy ht
+      positivity
+    · have hku : ku ≠ 0 := by tauto
+      unfold transverseEnergy
+      positivity
+  exact ⟨hd, two_frequencies ha.ne' hd⟩
+
+theorem compact_rotation_characteristic {θ cu : ℝ}
+    (hw : Real.cos θ ^ 2 = cu^2 * Real.sin θ ^ 2) :
+    labA θ cu = 0 ∧ ∀ cx cy kx ky ku ω : ℝ,
+      labDispersionQuad θ cx cy cu kx ky ku ω = labB θ cu ku * ω + labC θ cx cy cu kx ky ku := by
+  have ha : labA θ cu = 0 := sub_eq_zero.mpr hw
+  exact ⟨ha, by simp [labDispersionQuad, ha]⟩
+
+theorem compact_rotation_supercritical_axial {θ cx cy cu ku : ℝ} (ha : labA θ cu < 0)
+    (hu : 0 < cu) (hk : ku ≠ 0) :
+    labDiscriminant θ cx cy cu 0 0 ku = 4*cu^2*ku^2 ∧ 0 < labDiscriminant θ cx cy cu 0 0 ku ∧
+    ∃ ω₁ ω₂ : ℝ, ω₁ < ω₂ ∧ labDispersionQuad θ cx cy cu 0 0 ku ω₁ = 0 ∧
+      labDispersionQuad θ cx cy cu 0 0 ku ω₂ = 0 := by
+  have he : labDiscriminant θ cx cy cu 0 0 ku = 4*cu^2*ku^2 := by
+    simp [labDiscriminant_eq, transverseEnergy, mul_assoc]
+  have hd : 0 < labDiscriminant θ cx cy cu 0 0 ku := by rw [he]; positivity
+  exact ⟨he, hd, two_frequencies ha.ne hd⟩
+
+private theorem growing_root {a b c : ℝ} (ha : a < 0) (hd : discrim a b c < 0) :
+    ∃ z : ℂ, 0 < z.im ∧ (a:ℂ)*z^2 + b*z + c = 0 := by
+  let v := Real.sqrt (-discrim a b c)
+  have hv : 0 < v := Real.sqrt_pos.2 (neg_pos.mpr hd)
+  have hv2 : v^2 = -discrim a b c := Real.sq_sqrt (neg_nonneg.mpr hd.le)
+  refine ⟨⟨-b/(2*a), -v/(2*a)⟩, div_pos_of_neg_of_neg (neg_lt_zero.mpr hv) (by linarith), ?_⟩
+  apply Complex.ext <;> simp [sq, Complex.mul_re, Complex.mul_im] <;> field_simp [ha.ne]
+  · unfold discrim at hv2
+    linear_combination -hv2
+  · ring
+
+/-- An unstable ray has no real frequency and has a complex branch whose imaginary
+part grows linearly, without bound, under positive spatial frequency scaling. -/
+theorem compact_rotation_supercritical_wedge {θ cx cy cu kx ky ku : ℝ} (ha : labA θ cu < 0)
+    (hw : cu^2*ku^2 / (-labA θ cu) < transverseEnergy cx cy kx ky) :
+    labDiscriminant θ cx cy cu kx ky ku < 0 ∧
+    (∀ ω : ℝ, labDispersionQuad θ cx cy cu kx ky ku ω ≠ 0) ∧
+    ∃ z : ℂ, labDispersionQuad θ cx cy cu kx ky ku z = 0 ∧ 0 < z.im ∧
+      (∀ s : ℝ, 0 < s → labDispersionQuad θ cx cy cu (s*kx) (s*ky) (s*ku) ((s:ℂ)*z) = 0 ∧
+        ((s:ℂ)*z).im = s*z.im) ∧ Tendsto (fun s : ℝ => ((s:ℂ)*z).im) atTop atTop := by
+  have hd : labDiscriminant θ cx cy cu kx ky ku < 0 := by
+    rw [labDiscriminant_eq]
+    linarith only [(div_lt_iff₀ (neg_pos.mpr ha)).mp hw]
+  obtain ⟨z, hz, hr⟩ := growing_root ha hd
+  refine ⟨hd, ?_, z, hr, hz, ?_, ?_⟩
+  · intro ω
+    simpa [labDispersionQuad, sq] using quadratic_ne_zero_of_discrim_ne_sq
+      (a := labA θ cu) (b := labB θ cu ku) (c := labC θ cx cy cu kx ky ku)
+      (fun v he => (not_le_of_gt hd) ((sq_nonneg v).trans he.ge)) ω
+  · intro s _
+    refine ⟨?_, by simp⟩
+    change labDispersionQuad θ cx cy cu kx ky ku z = 0 at hr
+    calc
+      _ = (s:ℂ)^2 * labDispersionQuad θ cx cy cu kx ky ku z := by
+        simp [labDispersionQuad, labB, labC, transverseEnergy]
+        ring
+      _ = 0 := by rw [hr, mul_zero]
+  · simpa using (tendsto_id.atTop_mul_const hz : Tendsto (fun s : ℝ => s*z.im) atTop atTop)
+
+theorem pure_transverse_in_wedge {θ cx cy cu kx ky : ℝ} (hx : 0 < cx) (hy : 0 < cy)
+    (hn : kx ≠ 0 ∨ ky ≠ 0) :
+    cu^2*(0:ℝ)^2 / (-labA θ cu) < transverseEnergy cx cy kx ky := by
+  simpa using transverseEnergy_pos hx hy hn
+
+/-- At quarter-turn separation the two strict clock conditions are incompatible. -/
+theorem quarter_turn_disjoint_clocks {cu : ℝ} (hc : 1 < cu) (φ : ℝ) :
+    ¬ (cu^2 * Real.sin φ ^ 2 < Real.cos φ ^ 2 ∧
+       cu^2 * Real.cos φ ^ 2 < Real.sin φ ^ 2) := by
+  rintro ⟨h₁, h₂⟩
+  have h : 1 < cu^2 := by nlinarith
+  nlinarith only [h₁, h₂, mul_nonneg (sub_nonneg.mpr h.le) (sq_nonneg (Real.sin φ)),
+    mul_nonneg (sub_nonneg.mpr h.le) (sq_nonneg (Real.cos φ))]
+
 
 end Orthogonal.Dichronauts
 
