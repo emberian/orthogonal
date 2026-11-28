@@ -17,4 +17,5 @@ Greg Egan published the mathematics behind *Orthogonal* (a universe with a posit
 - `lean/`: zero-`sorry` Lean 4 (`v4.35.0`) + Mathlib formalisation (`Orthogonal/Classical.lean`, `Orthogonal/Dirac.lean`, `Orthogonal/Dichronauts.lean`).
 - `tests/`: refutation-focused test suites (`python3 -m unittest discover -s tests -v`).
 - `HORSESHIT.md`: candid list of what is still unproved in Lean, cheated with boundary dead-loads, classical-only, or numerically unvalidated—and what to attack next.
+- `EXCITEMENTS.md`: the five sharpest mathematical surprises uncovered so far and concrete next expeditions (skyhook-free multi-sublattice crystals & Rayleigh/Lopatinskii surface waves, full Lean ODE blowup & Stiefel–Whitney proofs, quantum $(+,+)$ Schwinger & 4D $T^4$ `faer`/`rustfft`/`Arb` solvers, Friedrichs/Krein–Hodge bridges, and *Incandescence*).
 - `START.md`, `sources/`, `TERMINAL.md`: initial problem statement, forum/model source finds, and session instructions.
