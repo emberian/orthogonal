@@ -6,13 +6,18 @@ import numpy as np
 from numpy.testing import assert_allclose
 from scipy.integrate import quad
 from scipy.linalg import eigvals
+from scipy.optimize import brentq
 
-from dichronauts.deformable_matter import G3_METRIC, prestressed_grained_solid_3d
+from dichronauts.deformable_matter import (
+    G3_METRIC, acoustic_pencil_3d, build_sym_elasticity_tensor_from_b,
+    prestressed_grained_solid_3d,
+)
 from dichronauts.two_time_physics import (
-    METRIC, accelerated_coordinates, accelerated_wave, acoustic_symbol,
+    METRIC, accelerated_coordinates, accelerated_wave, acoustic_symbol, boundary_driven_slab,
+    common_clock,
     evolve_hoop, grained_speeds_squared, hoop_cubic, hoop_generator,
     hoop_speeds_squared, lab_dispersion, material_density, nonlinear_travelling_wave,
-    projected_kg, rest_frame, two_sided_orbit,
+    projected_kg, rest_frame, slab_shear_wave, sliding_contact_impedance, two_sided_orbit,
 )
 
 
@@ -107,6 +112,159 @@ class RotatingSolid(unittest.TestCase):
         energy += cu**2*(np.diff(w, axis=1)**2).sum(axis=1)/(z[1]-z[0])**2
         assert_allclose(energy, energy[0], rtol=2e-9)
         self.assertGreater(np.max(abs(w[-1])), .3)
+
+
+class BoundaryDrivenSlab(unittest.TestCase):
+    def test_conserved_flux_free_face_and_fold(self):
+        e, a = 12., .7
+        limit = 1/(6*e*a)
+        length = .85*limit
+        z = np.linspace(0, length, 13)
+        state = boundary_driven_slab(e, a, length, z)
+        s = state.label_gradient
+        def rho(s):
+            return s*(e-(1-s**-2)**2/8)
+        flux = state.lapse * rho(s+1e-20j).imag/1e-20
+        assert_allclose(flux, e*(1-a*length), atol=2e-14)
+        assert_allclose(state.normal_stress, rho(s)-s*flux/state.lapse, atol=4e-15)
+        self.assertGreater(state.normal_stress[0], 0)
+        self.assertEqual(state.normal_stress[-1], 0)
+        assert_allclose(state.energy_density, rho(s))
+        d = state.stiffness/state.inertia[..., None]
+        self.assertTrue(np.all(d > 0) and np.all(np.diff(d, axis=1) < 0))
+        almost = boundary_driven_slab(e, a, (1-1e-12)*limit, 0.)
+        self.assertGreater(min(abs(almost.inertia)), 1.)
+        self.assertLess(almost.stiffness[2, 2]/almost.inertia[2], 1e-7)
+        for thickness in (1/(6*e), 1.01/(6*e)):
+            with self.assertRaises(ValueError):
+                boundary_driven_slab(e, 1., thickness, 0.)
+
+    def test_strained_symbol_against_material_action(self):
+        state = boundary_driven_slab(12., 1., .01, .002)
+        s = state.label_gradient
+        _, labels = rest_frame(0.)
+        labels[2] *= s
+        moduli, tension = prestressed_grained_solid_3d()
+        moduli[2, 2, 2, 2], tension[2, 2] = -1., 0.
+        k, w = np.array([.9, -.7, .8, .6]), np.array([.5, -.6, .4])
+        delta = -np.outer(w*[1, 1, s], k)
+        def density(t):
+            f = labels+t*delta
+            h = f @ METRIC @ f.T
+            strain = (np.linalg.inv(h)-G3_METRIC)/2
+            return np.sqrt(-np.linalg.det(h))*(12+np.sum(tension*strain)
+                        + .5*np.einsum("ijkl,ij,kl", moduli, strain, strain))
+        step = .001
+        second = (-density(2*step)+16*density(step)-30*density(0)
+                  +16*density(-step)-density(-2*step))/(12*step**2)
+        expected = (w*w) @ (state.stiffness @ (k[:3]**2) - state.inertia*k[3]**2)
+        self.assertAlmostEqual(second, expected, places=7)
+
+    def test_reflecting_transverse_pulse_through_all_local_walls(self):
+        e, a, length, ky = 12., 1., .8/72, 90.
+        times = np.linspace(1.12, 1.24, 13)
+        errors = []
+        previous = None
+        for cells in (48, 96, 192):
+            z = np.linspace(0, length, cells+1)
+            nodes = boundary_driven_slab(e, a, length, z)
+            faces = boundary_driven_slab(e, a, length, (z[1:]+z[:-1])/2)
+            cu = np.sqrt(nodes.stiffness[:, 0, 2]/nodes.inertia[:, 0])
+            wall = np.arctan(1/cu)
+            self.assertLess(a*times[0], min(wall))
+            self.assertGreater(a*times[-1], max(wall))
+            w0 = np.cos(np.pi/2*np.clip((z/length-.5)/.4, -1, 1))**8
+            w, p = slab_shear_wave(e, a, length, ky, times, w0, 0*w0)
+            width = np.full_like(z, z[1])
+            width[[0, -1]] /= 2
+            energy = p**2 @ (width*nodes.inertia[:, 0]/nodes.lapse)
+            energy += w**2 @ (width*ky**2*nodes.lapse*nodes.stiffness[:, 0, 1])
+            energy += np.diff(w, axis=1)**2 @ (faces.lapse*faces.stiffness[:, 0, 2]/z[1])
+            assert_allclose(energy, energy[0], rtol=3e-11)
+            self.assertGreater(max(abs(w[-1])), .3)
+            if previous is not None:
+                errors.append(np.max(abs(w[:, ::2]-previous)))
+            previous = w
+        self.assertLess(errors[1], .3*errors[0])
+
+
+class CommonClocksAndContact(unittest.TestCase):
+    def test_open_projective_arcs(self):
+        for n in (2, 3, 17, 128):
+            centers = .47 + np.pi*np.arange(n)/n
+            threshold = np.tan(np.pi/(2*n))
+            for speed in (threshold, threshold*1.001):
+                self.assertIsNone(common_clock(centers, speed))
+            speed = threshold*.999
+            clock = common_clock(centers, speed)
+            self.assertTrue(np.all(abs(np.cos(clock-centers)) > speed*abs(np.sin(clock-centers))))
+        self.assertIsNone(common_clock([0, np.pi/2], 2.))
+        self.assertIsNotNone(common_clock([0, np.pi/2], .99))
+        centers = np.array([np.pi-.08, .02, np.pi+.05, -.08])
+        speeds = np.array([8., 5., .3, 8.])
+        clock = common_clock(centers, speeds)
+        self.assertTrue(np.all(abs(np.cos(clock-centers)) > speeds*abs(np.sin(clock-centers))))
+        self.assertIsNone(common_clock([0, np.pi/2], [2., 1.]))
+        clock = common_clock([0, 1e-20], 1e20)
+        self.assertTrue(0 < clock < 1e-20)
+
+    def test_compressive_slip_root_and_moving_face_tractions(self):
+        tension = np.diag([3., -1., 6.])
+        b = np.array([[0., 2., -5.], [2., 3., -4.], [-5., -4., 1.]])
+        moduli = build_sym_elasticity_tensor_from_b(b)
+        m = np.diag(20*G3_METRIC-tension)
+        q = np.column_stack([np.diag(acoustic_pencil_3d(moduli, tension, k)[0]) for k in np.eye(3)])
+        angle = 2*np.arctan(8/15)
+        self.assertLess(angle/2, np.arctan(1/np.sqrt(max(q[:, 2]/m))))
+        def det(gamma):
+            return sliding_contact_impedance(angle, 1j*gamma, 1, 1, m, q)
+        self.assertLess(det(0).real, -9)
+        self.assertGreater(det(.01).real, 3)
+        growth = brentq(lambda g: det(g).real, 0, .01, xtol=1e-15)
+        self.assertAlmostEqual(growth, .00319686510, places=10)
+        assert_allclose(sliding_contact_impedance(angle, 7j*growth, 7, 7, m, q), 0, atol=2e-11)
+
+        # Reconstruct the two decaying solutions and differentiate the full
+        # spacetime traction T*n = P*g^{-1}n on the perturbed material face.
+        _, labels = rest_frame(0.)
+        def stress(f):
+            h = f @ METRIC @ f.T
+            d = np.linalg.inv(h)
+            strain = (d-G3_METRIC)/2
+            elastic = np.einsum("ijkl,kl->ij", moduli, strain)
+            eps = 20+np.sum((tension+.5*elastic)*strain)
+            raised = METRIC @ f.T
+            return np.sqrt(-np.linalg.det(h))*(raised @ (eps*d-d @ (tension+elastic) @ d)
+                                                @ raised.T - eps*METRIC)
+        pressure = []
+        for sign in (1, -1):
+            flow, frame = rest_frame(-sign*angle/2)
+            phase = np.array([1, 0, 1, -1j*growth])
+            k, om = frame[2] @ phase, -flow @ phase
+            decay = np.sqrt((q[:, 0]+q[:, 2]*k**2-m*om**2)/q[:, 1])
+            self.assertTrue(np.all(decay.real > 0))
+            amp = np.array([-1j/(sign*decay[0]), 1, 1j*k/(sign*decay[2])])
+            grad = amp[:, None]*np.column_stack((1j*np.ones(3), sign*decay,
+                                                 1j*k*np.ones(3), -1j*om*np.ones(3)))
+            step = 2e-5
+            dstress = (stress(labels-step*grad)-stress(labels+step*grad))/(2*step)
+            dn = np.array([-1j, 0, -1j*k, 1j*om])
+            traction = dstress[:, 1]+(stress(labels)-METRIC) @ dn  # base P=1
+            assert_allclose(traction[[0, 2, 3]], 0, atol=3e-7)
+            pressure.append(traction[1])
+        assert_allclose(pressure[0], pressure[1], atol=3e-7)
+
+    def test_original_tensile_contact_baseline_and_slip(self):
+        mass = np.array([10., 10., -16.])
+        q = mass[:, None]*grained_speeds_squared(13.)
+        for theta, ku, expected in ((0., 0., .09573996), (1.2, 1., .03710475)):
+            def determinant(g):
+                return sliding_contact_impedance(theta, 1j*g, 1., ku, mass, q).real
+            self.assertAlmostEqual(brentq(determinant, 1e-6, .2), expected, places=7)
+        with self.assertRaises(ValueError):
+            sliding_contact_impedance(2.8, 1j, 1., 1., mass, q)
+        with self.assertRaises(ValueError):
+            sliding_contact_impedance(2*np.arctan(np.sqrt(2)), 1j, 1., 1., mass, q)
 
 
 class ConstrainedWaves(unittest.TestCase):

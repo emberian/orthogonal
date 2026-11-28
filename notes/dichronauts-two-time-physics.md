@@ -2,7 +2,7 @@
 
 An acoustic characteristic can lie wholly in a negative-definite spacetime plane. As a solid turns in that plane, a sound ray first becomes simultaneous in the laboratory, then runs backwards on the laboratory clock. The solid can remain smooth throughout. This gives an exact material-dependent limit on the use of a clock for initial data. A scalar field with the spacetime metric itself as its principal symbol has a different problem. Even in the rest laboratory, prescription of arbitrary data requires control of exponentially growing modes.
 
-We use light speed one, put covectors in the order $(x,y,u,t)$, and use angular frequency in the phase $k\cdot x-\omega t$. Section 1 concerns bulk tangent equations, §2 prescribes a supported acceleration experiment, §3 treats interacting real fields, and §4 treats a flexible string in ordinary Minkowski spacetime. The corresponding routines are in [two_time_physics.py](../dichronauts/two_time_physics.py).
+We use light speed one, put covectors in the order $(x,y,u,t)$, and use angular frequency in the phase $k\cdot x-\omega t$. Section 1 concerns bulk tangent equations, §2 treats boundary-driven acceleration, common clocks and sliding contact, §3 treats interacting real fields, and §4 treats a flexible string in ordinary Minkowski spacetime. The corresponding routines are in [two_time_physics.py](../dichronauts/two_time_physics.py).
 
 ## 1. Hyperelasticity with two negative directions
 
@@ -90,21 +90,89 @@ $$
 $$
 Indeed $(1+c^2)^2C^2S^2-(C^2-c^2S^2)(S^2-c^2C^2)=c^2$. In 1+1 dimensions with $k_u\ne0$ the roots are $k_u(S\pm cC)/(C\mp cS)$. Both stay real on either side. One passes through projective infinity at the wall and the finite root stays simple. With $k_u=0$ and $D_\perp>0$ the wall equation has no finite root. Beyond it the exact bad wedge is $D_\perp>c^2 k_u^2/|A|$, with growth $\sqrt{|A|D_\perp-c^2 k_u^2}/|A|$. A small transverse component at fixed nonzero $k_u$ can leave both roots real. At $\theta=\pi/2$ pure transverse data still fail. This explicitly distinguishes divergence of a coordinate speed from collision at a finite frequency. For the grained material $c_*^2=5/(e-3)$, so $v_*=\sqrt{(e-3)/5}$ can be on either side of one.
 
-### A forced solid carried through the wall
+### 2.1. A slab driven at one face
 
-A loading protocol is needed to infer dynamics from a frozen symbol. The following one keeps the proper strain fixed and makes the equations for a shear pulse explicit. Take a central worldline $r'(\tau)=U(a\tau)$, $a>0$, and the tube $r(\tau)+z Z(a\tau)+x e_x+y e_y$. With $L=1-az>0$, the metric is $dx^2+dy^2-dz^2-L^2d\tau^2$. Constant $(x,y,z)$ are material labels, $H=J$ throughout, and a material point has proper acceleration vector $(a/L)Z$. The construction is local in angle to avoid wrapping the circular worldline. A prescribed distributed source holds this motion: for action density $-L\rho+J_A f^A$, set $J_A=-\partial_\alpha(L\rho_{,F^A{}_\alpha})$ evaluated on the background. Then the material Euler equations hold and this dead load has zero second variation. End tractions or prescribed end displacements support the reference stress. No divergent driving force occurs at $\theta_*$ on a tube bounded away from $L=0$.
+**Theorem 2a.** There is a source-free relativistic grain with a free axial face, positive energy density and six simple real rest roots throughout the slab precisely on the branch $0<a\ell<1/(6e)$, $e\ge8$. At the limiting thickness the longitudinal axial speed vanishes at the **driven** face. A transverse shear pulse crosses every local lab-clock wall in central proper time.
 
-Choose a reflection-odd shear perturbation normal to the propagation plane, independent of the corresponding spatial coordinate. Reflection decouples it from the other two polarizations. Either of the two spacelike crystal axes can be assigned to that polarization. In particular, orient the fastest polarization perpendicular to the lab $(x,u)$ plane to observe the first wall. In the rest tetrad its tangent action has, up to a constant, density
-$$
- \tfrac12[L^{-1}w_\tau^2-L(c_u^2 w_z^2+c_x^2 w_x^2)] .
-$$
-This follows directly by inserting the scalar Hessian of Proposition 1 on the diagonal shear sheet. In optical coordinate $\zeta=-\log L/a$, a transverse Fourier mode obeys
-$$
- w_{\tau\tau}=c_u^2 w_{\zeta\zeta}-c_x^2 k_x^2 e^{-2a\zeta}w.
-$$
-For fixed ends, integration against $w_\tau$ conserves the positive integral of $[w_\tau^2+c_u^2w_\zeta^2+c_x^2k_x^2 e^{-2a\zeta}w^2]/2$. In 1+1 dimensions an outgoing pulse is exactly $W(\zeta-c_u\tau)$. Its lab ray satisfies $dt/d\tau=L(C-c_u S)$ and $du/d\tau=L(S+c_u C)$. Its lab time has a smooth maximum at the wall, although the field evolves regularly in $\tau$. In 2+1 dimensions the positive energy controls the evolution through the same angle. Forcing all lab Fourier data after the turn would instead encounter the bad wedge of Theorem 2. These are physically different experiments. A constitutive fracture criterion, boundary loading and evolved strains would be required to predict breakage.
+Use the same inverse-strain energy as in §1, with $S^0=\operatorname{diag}(3,3,0)$ and the same $b$ except $b_{33}=-1$. With transverse stretches one, the original $S=3I$, $b_{33}=1$ grain has only one free axial state, at $E_{33}=-3$. There the longitudinal static stiffness is positive and its inertia is negative at positive energy density. Even the axial frequency fails to be real. The change of normal tangent modulus and prestress in the present example preserves the lateral tension that supplies shear stiffness.
 
-The solver evolves this variable-coefficient shear equation in proper central time. The spatial operator uses centered differences with fixed ends, so it conserves the corresponding semidiscrete energy in continuous time. With $a=0.9$, $c_u=0.8$ and the fastest grained polarization, the axial ray turns at $\theta_*=0.896055$ radians and $t=0.423657$. At $\tau=1.2$, halving the grid spacing from $0.05$ to $0.025$ reduces the maximum pulse error from $0.008058$ to $0.002009$. For $k_x=2$ the maximum relative energy drift over the same turn is $6.0\times10^{-12}$.
+*Equilibrium.* Put $r=a^{-1}(-\cos a\tau,\sin a\tau)$ in $(u,t)$ and use the tube $r+zZ(a\tau)$ locally in angle. Its metric is $dx^2+dy^2-dz^2-L^2d\tau^2$, $L=1-az$. Keep $x,y$ periodic, let $f=(x,y,F(z))$, $s=F'>0$, and write $v=s^{-2}$ for the squared axial placement stretch. Then $n=s$, $E_{33}=(1-v)/2$ and
+$$
+ \rho(s)=s\epsilon,\quad \epsilon=e-(1-v)^2/8,\qquad
+ p(s):=\rho'(s)=e+(3v^2-2v-1)/8 .
+$$
+The first two label equations vanish by translation symmetry. The third is $d(Lp)/dz=0$. Metric variation gives $T^{zz}=\rho-sp$, $T^{\tau\tau}=\rho/L^2$ and zero shear. Indeed $\nabla_\mu T^{\mu z}=0$ reads $(LT^{zz})'-L'\rho=-s(Lp)'=0$. The vacuum face $z=\ell$ has $T^{zz}=0$, hence $v=1$ and $p=e$. The constant flux and its unique continuation from that face are
+$$
+ Lp=eL(\ell),\qquad
+ v(z)=\frac{1+2\sqrt{1-6ea(\ell-z)/L(z)}}3,\qquad
+ F(z)=\int_0^z v(\xi)^{-1/2}\,d\xi .
+$$
+Only $z=0$ needs applied traction, of normal stress $T^{zz}(0)=s v(1-v)/2$ there. The discriminant first vanishes at $z=0$ when $a\ell=1/(6e)$, well before the coordinate horizon. A thicker tube has no real continuation to the actuator. This threshold depends on the constitutive law and on which face is driven.
+
+*Bulk check.* Set $l_i=(1,1,\sqrt v)_i$, $j_i=J_{ii}$ and $S_i=(2+v,(5+v)/2,(v-1)/2)_i$, the current material tensions. In physical displacement variables the signed inertia and the coefficient of $k_j^2$ in sheet $i$ are
+$$
+ m_i=s(\epsilon j_i-l_i^2 S_i),\qquad
+ q_{ij}=s l_j^2(j_i S_j+l_i^2 b_{ij}),\qquad d_{ij}=q_{ij}/m_i .
+$$
+To obtain $q$, pull a spatial wave covector back by the placement gradient $B=\operatorname{diag}(l_i)$. The second placement variation is $J_{ii}\sum S_j(l_j k_j)^2$ plus the modulus term from $JB$ on both polarization indices. The $C^{iijj}=-C^{ijij}$ cancellation holds at diagonal $B$. Changing integration volume supplies $s$. For $m$, Proposition 1 gives $s(\epsilon J-JBSB^TJ)$ after transforming label increments to displacements.
+
+For $1/3<v\le1$, $m_1,m_2>0$ and $m_3=-sp<0$. The three numerators of row 3 after removing the common $l_j^2$ and reversing sign are $2-v,(5-v)/2,(3v-1)/2$. Each is positive and at most $S_j+b_{2j}$, while $p>\epsilon-S_2$. Row 1 adds one to each row-2 numerator and adds $(1-v)/2$ to its denominator. Since $S_j+b_{2j}\le6$ and $\epsilon-S_2>4$, the row-1 ratios are strictly larger. Thus $d_{1j}>d_{2j}>d_{3j}>0$ in every column. At the fold $d_{33}=v(3v-1)/(2p)=0$ while all inertias remain invertible. At the free face the tangential tensions are both three. A reference-null vector such as $(1,0,1)$ has positive stress quadratic form there.
+
+*Pulse.* Take displacement along $x$, independent of $x$, with transverse dependence $e^{ik_y y}$. Reflection in $x$ decouples it. The quadratic action gives
+$$
+ M w_{\tau\tau}=(K w_z)_z-Vw,\qquad
+ M=m_1/L,\quad K=Lq_{13},\quad V=Lq_{12}k_y^2 .
+$$
+Both ends have zero incremental shear traction $Kw_z=0$ and the normal loading receives no linear correction from this shear. On every subcritical closed slab $M,K$ are smooth and bounded away from zero. Integration by parts conserves $\int (M|w_\tau|^2+K|w_z|^2+V|w|^2)\,dz/2$. The regular Neumann Sturm–Liouville operator in $L^2(M\,dz)$ evolves smooth compatible data for all $\tau$ by its cosine and sine propagators. An axial outgoing characteristic has $dz/d\tau=L\sqrt{d_{13}}$, so $dt/d\tau=L(\cos a\tau-\sqrt{d_{13}}\sin a\tau)$. The lab slice is characteristic at $a\tau=\theta_*(z)=\arctan(1/\sqrt{d_{13}(z)})$. For $e=12$, $a=1$, $a\ell=0.8/72$, the free and driven faces reach the wall at $1.130286$ and $1.233981$ respectively. The flux-difference evolution in `slab_shear_wave` propagates a pulse with $k_y=90$ from $\tau=1.12$ to $1.24$ with reflecting faces. The maximum sampled displacement discrepancy between successive meshes falls from $0.1153$ (48 and 96 cells) to $0.0225$ (96 and 192 cells). Local proper time at fixed $z$ is $L\,d\tau$.
+
+### 2.2. Common clocks on the projective circle
+
+**Theorem 2b.** The constant time-plane clocks of body $m$ form the open arc $I_m$ of radius $\alpha_m=\arctan(1/c_{*,m})$ about $\theta_m$ modulo $\pi$. This follows from Theorem 2 by a common rotation and sign reversal of the covector. A common clock exists precisely when the **closed** arcs about $\theta_m+\pi/2$ of radii $\beta_m=\arctan c_{*,m}$ leave a gap. For the diagonal sheets here this also decides existence among **all spacetime hyperplane normals**. In each rest frame the clock components must satisfy $k_T^2>d_{ix}k_x^2+d_{iy}k_y^2+d_{iz}k_Z^2$ for every sheet. Dropping $k_x,k_y$ preserves every inequality and leaves the same time-plane projection for all bodies. Extending this last projection argument to a grain with mixed axial–transverse terms would require a separate hypothesis.
+
+For identical bodies the cover criterion is exactly $g_{\max}\le 2\beta$, where $g_{\max}$ is the largest cyclic gap between consecutive sorted body angles (including the wrap). Each gap is covered from its two ends. Two bodies therefore have disjoint good arcs for oriented separation $\Delta\in[2\alpha,\pi-2\alpha]$ mod $\pi$ if $c_*\ge1$. If $c_*<1$, every pair shares the midpoint clock along its shortest projective arc. For $N$ equally spaced bodies the gap is $\pi/N$. At arbitrary placements at least one gap is this large, so the **minimum possible** number that kills all common clocks is
+$$
+ N_{\min}=\left\lceil\frac{\pi}{2\arctan c_*}\right\rceil .
+$$
+Equality suffices because characteristic endpoints are excluded. Three equally spaced bodies suffice already at $c_*=1/\sqrt3$. Coincident bodies can share a clock for any $N$. This is an obstruction to a common affine time, and to a common differential at a point where the cones must coexist. Bodies confined to disjoint regions can admit a time function whose differential varies across space. The arc calculation alone does not decide existence of such a foliation.
+
+### 2.3. A frictionless sliding contact can grow on a common clock
+
+**Theorem 2c.** Two identical, strictly hyperbolic grains can have positive compressive contact pressure, no exponentially growing surface mode at zero slip, and a decaying-in-depth, exponentially growing mode at a relative angle strictly inside their common-clock regime.
+
+*Contact determinant.* Take an unstrained grain of the diagonal class above, $m_i=e j_i-S_i$, $q_{ij}=j_i S_j+b_{ij}$, $d_{ij}=q_{ij}/m_i>0$. Across $y=0$ use a common graph displacement $h=w_y^-=w_y^+$, where $w_i$ denotes physical displacement along the respective rest axes. Let $P=-S_y$ be the base pressure. On a frictionless material face $T^{\mu\nu}n_\nu=P n^\mu$, with $P$ allowed to fluctuate. Linearize on the **moving graph**, with $n=dy-dh$ to first order. In the rest frame the spatial stress is $-n_{\rm mat} BSB^T$ to first order in displacement, with $B=I+\nabla w$ and $\delta n_{\rm mat}=-\operatorname{div} w$. Varying both traction and normal gives
+$$
+ w_{i,y}=-j_i h_{,i}\quad(i=x,Z),\qquad
+ \delta P=-q_{yy}w_{y,y}+q_{xy}w_{x,x}-q_{Zy}w_{Z,Z}.
+$$
+For example the rotated-normal contribution to the tangential $i$ equation is $(S_i-j_i S_y)h_{,i}$. The time component is the material kinematic equation. Pressure continuity supplies the sixth scalar condition after matching $h$ and imposing two shear conditions per face.
+
+Use $\exp i(k_x x+k_u u_{\rm mid}-\omega t_{\rm mid})$, $\Im\omega>0$. For tilt $\delta=\pm\theta/2$ from the midpoint clock define
+$$
+ \Omega=\omega\cos\delta-k_u\sin\delta,\qquad k=k_u\cos\delta+\omega\sin\delta,\qquad
+ \kappa_i=\sqrt{(d_{ix}k_x^2+d_{iZ}k^2-\Omega^2)/d_{iy}},\quad\Re\kappa_i>0 .
+$$
+A common hyperbolic clock excludes purely oscillating normal roots at growing frequency, so this branch exists throughout the upper half-plane. Set $\partial_y=\sigma\kappa_i$ on each polarization, $\sigma=+1$ below and $-1$ above. Eliminating the two tangential displacements gives $\delta P=-\sigma Z_\delta h$ and the reduced Lopatinskii determinant
+$$
+ Z_\delta=q_{yy}\kappa_y-q_{xy}k_x^2/\kappa_x-q_{Zy}k^2/\kappa_Z,\qquad
+ D=Z_{-\theta/2}+Z_{+\theta/2}.
+$$
+Every upper-half-plane zero reconstructs all six amplitudes. Conversely $h=0$ would force all six to vanish. Squaring a dispersion equation can lose the decay condition. The comparison in ordinary elastodynamics is the generalized Rayleigh wave for frictionless contact. [Ranjith and Rice (2001)](https://esag.harvard.edu/rice/190_Ranjith_Ri_JMPS_01.pdf)
+
+*An instability caused by slip.* Choose $e=20$, $S=(3,-1,6)$ and
+$$
+ b=\begin{pmatrix}0&2&-5\\2&3&-4\\-5&-4&1\end{pmatrix},\qquad
+ m=(17,21,-26),\qquad q=\begin{pmatrix}3&1&1\\5&2&2\\-8&-3&-5\end{pmatrix}.
+$$
+Here $P=1$, all three speed rows are positive and strictly increasing down each column, and $c_*=\sqrt{5/26}$. At zero slip put $t_i=d_{ix}k_x^2+d_{iZ}k_u^2$ and $\lambda=\omega^2$. Multiplication of $Z$ by $\kappa_Z$ gives $2\kappa_y\kappa_Z-k_x^2\kappa_Z/\kappa_x+3k_u^2$. For $\Im\lambda>0$ the product has strictly negative imaginary part. The ratio has nonnegative imaginary part since $t_Z\ge t_x$ and its argument is half the difference of the arguments of $t_Z-\lambda$ and $t_x-\lambda$. Conjugation covers the lower half-plane. For $\lambda<0$, $2\kappa_y\kappa_x>k_x^2$ directly from $q,m$. This exhausts $\Im\omega>0$ and excludes growing modes for every tangential wavevector at rest.
+
+Now take $k_x=k_u=1$, $\tan(\theta/2)=8/15$, hence $C=15/17$, $S=8/17$ in the following limit. Both bulks admit the midpoint clock and the clock of the lower body. On $\omega=i\gamma$ the two impedances are conjugates. At zero frequency the three positive decay rates are $2/17,\sqrt{551/578},\sqrt{1773/867}$ and $D(0)<-9$. At large $\gamma$,
+$$
+ \frac{D(i\gamma)}{2\gamma}\longrightarrow
+ 2\sqrt{(21 C^2-2 S^2)/2}-3S^2\sqrt{3/(26 C^2-5 S^2)}>0 .
+$$
+Continuity gives a genuine growing surface mode. Numerically $\gamma=0.00319686510$ at $\theta=0.97991465$ radians, well below $2\theta_*=2.31504504$. Scaling both wavenumbers scales $\gamma$ by the same factor. This is a Hadamard surface instability of the coupled problem even though each bulk admits the same Cauchy data plane. Here $2\theta_*$ bounds the chosen midpoint construction. The two subluminal bodies always share some projective clock by Theorem 2b. The sign change establishes instability at this slip angle without locating the first unstable angle.
+
+For the original $S=3I$ grain, the unstrained interface would have $P=-3$ and requires a bilateral tensile constraint. Even that formal interface has a growing mode **at rest**. At $e=13$, $k_x=1,k_u=0$, $D(0)/2=5\sqrt{6/5}-6\sqrt{6/7}<0$ whereas $D(i\gamma)\to+\infty$, with root $\gamma=0.09573996$. At $\theta=1.2$, $k_x=k_u=1$ it has a root $\gamma=0.03710475$. Bulk axial speed alone determines neither the contact pressure nor the contact spectrum.
 
 ## 3. Local interactions and a nonlocal Cauchy constraint
 

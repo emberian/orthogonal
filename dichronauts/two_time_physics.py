@@ -10,7 +10,7 @@ from math import cos, sin
 
 import numpy as np
 from scipy.integrate import cumulative_trapezoid, solve_ivp
-from scipy.linalg import expm
+from scipy.linalg import eigh_tridiagonal, expm
 
 from .deformable_matter import G3_METRIC, acoustic_pencil_3d, prestressed_grained_solid_3d
 
@@ -152,6 +152,142 @@ def accelerated_wave(acceleration, cu, cx, kx, positions, times, displacement, v
     if not sol.success:
         raise RuntimeError(sol.message)
     return tuple(np.pad(part.T, ((0, 0), (1, 1))) for part in np.split(sol.y, 2))
+
+
+@dataclass(frozen=True)
+class SlabState:
+    lapse: np.ndarray
+    label_gradient: np.ndarray  # dX^3/dz
+    energy_density: np.ndarray
+    normal_stress: np.ndarray   # T^zz
+    inertia: np.ndarray         # physical displacement polarizations
+    stiffness: np.ndarray       # final axes (polarization, propagation direction)
+
+
+def boundary_driven_slab(rest_energy, acceleration, length, positions):
+    """Exact source-free slab, driven at z=0 and traction-free at z=length.
+
+    Uses §2's S=(3,3,0) grain with b33=-1. The strictly hyperbolic branch
+    connected to the free face ends at acceleration*length = 1/(6*rest_energy).
+    """
+    z = np.asarray(positions, dtype=float)
+    thickness = acceleration*length
+    if not (rest_energy >= 8 and acceleration > 0 and 0 < thickness < 1/(6*rest_energy)):
+        raise ValueError("expected e >= 8 and 0 < a*length < 1/(6e)")
+    if not np.all((0 <= z) & (z <= length)):
+        raise ValueError("position outside slab")
+    lapse = 1 - acceleration*z
+    # Evaluate the discriminant from its nonnegative value at the driven end.
+    fold_margin = 1 - (6*rest_energy)*thickness
+    discriminant = (fold_margin + (6*rest_energy-1)*(acceleration*z))/lapse
+    # Rationalize (1-sqrt(discriminant))/3 for small strains at the free end.
+    strain = (2*rest_energy)*(acceleration*(length-z))/(lapse*(1+np.sqrt(discriminant)))
+    v = 1-2*strain
+    eps = rest_energy - strain**2/2
+    n = 1/np.sqrt(v)
+    tension = np.stack((3-2*strain, 3-strain, -strain), axis=-1)
+    one = np.ones_like(v)
+    stretch2 = np.stack((one, one, v), axis=-1)
+    signature = G3_METRIC.diagonal()
+    inertia = n[..., None]*(eps[..., None]*signature - stretch2*tension)
+    b = np.array([[4., 3., 2.], [3., 2., 1.], [2., 1., -1.]])
+    stiffness = (signature[:, None]*tension[..., None, :] + stretch2[..., :, None]*b)
+    stiffness *= n[..., None, None]*stretch2[..., None, :]
+    return SlabState(lapse, n, n*eps, -n*v*tension[..., 2], inertia, stiffness)
+
+
+def slab_shear_wave(rest_energy, acceleration, length, ky, times, displacement, velocity):
+    """Fastest shear on a uniform physical z grid, with zero end shear traction.
+
+    Propagate one transverse Fourier mode by exact-in-time evolution of the
+    conservative flux difference operator. Times are central proper times.
+    """
+    times, w, p = map(np.asarray, (times, displacement, velocity))
+    if (w.ndim != 1 or len(w) < 3 or p.shape != w.shape or times.ndim != 1
+            or not times.size or np.any(np.diff(times) <= 0)):
+        raise ValueError("expected two matching slab traces and increasing sample times")
+    z = np.linspace(0, length, len(w))
+    nodes = boundary_driven_slab(rest_energy, acceleration, length, z)
+    faces = boundary_driven_slab(rest_energy, acceleration, length, (z[1:]+z[:-1])/2)
+    dz = z[1]
+    width = np.full_like(z, dz)
+    width[[0, -1]] /= 2
+    mass = width*nodes.inertia[:, 0]/nodes.lapse
+    spring = faces.lapse*faces.stiffness[:, 0, 2]/dz
+    potential = width*nodes.lapse*nodes.stiffness[:, 0, 1]*ky**2
+    diagonal = (np.r_[spring, 0] + np.r_[0, spring] + potential)/mass
+    values, modes = eigh_tridiagonal(diagonal, -spring/np.sqrt(mass[:-1]*mass[1:]))
+    if ky == 0:
+        values[0] = 0  # exact Neumann translation mode
+    freq = np.sqrt(np.maximum(0, values))
+    q0, v0 = (modes.T @ (np.sqrt(mass)*trace) for trace in (w, p))
+    elapsed = (times-times[0])[:, None]
+    phase = elapsed*freq
+    q = np.cos(phase)*q0 + elapsed*np.sinc(phase/np.pi)*v0
+    v = np.cos(phase)*v0 - freq*np.sin(phase)*q0
+    return (q @ modes.T)/np.sqrt(mass), (v @ modes.T)/np.sqrt(mass)
+
+
+def common_clock(angles, axial_speeds):
+    """One admissible projective clock (radians), or None when bad arcs cover.
+
+    Accepts a speed for every body or one common speed. Endpoint differences
+    within roundoff on the narrowest good arc count as touching.
+    """
+    angles, speeds = np.broadcast_arrays(np.atleast_1d(angles), axial_speeds)
+    if (angles.ndim != 1 or not angles.size or not np.all(np.isfinite(angles))
+            or not np.all(np.isfinite(speeds) & (speeds > 0))):
+        raise ValueError("expected body angles and finite positive sound speeds")
+    # Work inside the narrowest good arc; atan2 resolves even very fast sound.
+    radii = np.arctan2(1., speeds)
+    index = np.argmin(radii)
+    width = radii[index]
+    origin = np.fmod(angles[index], np.pi)
+    centers = np.fmod(np.fmod(angles, np.pi)-origin, np.pi)
+    centers[centers > np.pi/2] -= np.pi
+    centers[centers < -np.pi/2] += np.pi
+    # Each bad interval runs from the end of a good lift to the next start.
+    intervals = [(width, width)]
+    for center, r in zip(centers, radii):
+        for left, right in ((center-np.pi+r, center-r), (center+r, center+np.pi-r)):
+            if right >= -width and left <= width:
+                intervals.append((left, right))
+    end = -width
+    for left, right in sorted(intervals):
+        if left-end > 8*np.finfo(float).eps*width:
+            return origin + (end+left)/2
+        end = max(end, right)
+    return None
+
+
+def sliding_contact_impedance(relative_angle, omega, kx, ku, inertia, stiffness):
+    """Sum of the two normal impedances for identical diagonal grains (§2).
+
+    In the midpoint frame use exp(i*(kx*x + ku*u - omega*t)), Im(omega)>0.
+    Real frequencies are accepted in the fully evanescent region. stiffness
+    holds signed acoustic coefficients Q_ij, inertia the three signed masses.
+    Returned zeros on the decaying sheet are frictionless contact modes.
+    """
+    mass, q = np.asarray(inertia), np.asarray(stiffness)
+    if mass.shape != (3,) or q.shape != (3, 3) or not np.all(mass != 0):
+        raise ValueError("expected three inertias and a 3 by 3 stiffness array")
+    speeds2 = q/mass[:, None]
+    h = relative_angle/2
+    c, s = cos(h), sin(h)
+    axial_term = speeds2[:, 2].max()*s*s
+    if not (np.all(speeds2 > 0) and c*c-axial_term > 8*np.finfo(float).eps*(c*c+axial_term)
+            and omega.imag >= 0):
+        raise ValueError("expected a common midpoint clock and Im(omega) >= 0")
+    total = 0j
+    for tilt in (-s, s):
+        axial = c*ku + tilt*omega
+        frequency = c*omega - tilt*ku
+        decay2 = (speeds2[:, 0]*kx**2 + speeds2[:, 2]*axial**2 - frequency**2)/speeds2[:, 1]
+        decay = np.sqrt(decay2 + 0j)
+        if np.any(decay.real == 0):
+            raise ValueError("real-frequency impedance requires strictly decaying modes")
+        total += q[1, 1]*decay[1] - q[0, 1]*kx**2/decay[0] - q[2, 1]*axial**2/decay[2]
+    return total
 
 
 def projected_kg(initial_field, initial_velocity, mass, delta, coupling, step, steps):
