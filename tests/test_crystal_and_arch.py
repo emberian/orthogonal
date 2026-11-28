@@ -28,6 +28,54 @@ class HermitePair:
 
 
 class CrystalTests(unittest.TestCase):
+    def test_all_pairs_integer_orbits_and_born_weights(self):
+        metric = np.diag([1, 1, -1]).astype(object)
+        for m in (0, 1, -5):
+            for n in (-10**25, 0, 10**25):
+                r = np.array([n, m, n], dtype=object)
+                self.assertEqual(r @ metric @ r, m**2)
+        # The diagonal-plane boost from 3² - 2*2² = 1 and its quarter turn.
+        boost = np.array([[2, 1, 2], [1, 2, 2], [2, 2, 3]], dtype=object)
+        rot = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], dtype=object)
+        for B in (boost, rot @ boost @ rot.T):
+            self.assertTrue(np.array_equal(B.T @ metric @ B, metric))
+            # This sublattice is preserved by a power, not necessarily by B.
+            lattice_boost = np.linalg.matrix_power(B, 4)
+            for seed in ([0, 2, 1], [2, 0, 4], [2, 0, 2]):
+                r = np.array(seed, dtype=object)
+                shell = r @ metric @ r
+                seen = set()
+                for _ in range(16):
+                    seen.add(tuple(r))
+                    self.assertEqual(r @ metric @ r, shell)
+                    self.assertEqual(r[0] % 2, 0)
+                    r = lattice_boost @ r
+                self.assertEqual(len(seen), 16)
+        # A kernel value and its jet have independent divergence conditions.
+        r = np.array([[1., 2., 1.], [8., 2., 8.], [32., 2., 32.]])
+        norms = (r * r).sum(axis=1)
+        for tension, curvature in ((1., 0.), (0., 1.)):
+            law = ca.FunicularJoint(ca.interval(r), tension, curvature)
+            k = ca.bond_hessians(r, law)
+            weights = np.linalg.norm(k, ord=2, axis=(1, 2)) * norms
+            assert_allclose(weights, norms if tension else norms**2)
+
+    def test_shell_volume_spacelike_crossing_and_timelike(self):
+        for a, b in ((1, 3), (0, 2), (-2, 1), (-8, -2)):
+            for cutoff in (0.5, 2, 3, 6):
+                def area(u):
+                    return np.pi * (max(0, u*u + 2*b) - max(0, u*u + 2*a))
+
+                roots = [np.sqrt(-2*c) for c in (a, b) if c < 0 and -2*c < cutoff**2]
+                expected = 2 * quad(area, 0, cutoff, points=roots)[0]
+                self.assertAlmostEqual(ca.shell_volume(a, b, cutoff), expected)
+                if a >= 0:
+                    self.assertAlmostEqual(expected, 4 * np.pi * cutoff * (b - a))
+            self.assertAlmostEqual(
+                ca.shell_volume(a, b, 17) - ca.shell_volume(a, b, 7),
+                40 * np.pi * (b - a),
+            )
+
     def test_distribution_normalization_and_spatial_fourier_jump(self):
         # On either cap set radius = |u| sin(theta), removing the endpoint singularity.
         k = 1.3
@@ -261,6 +309,115 @@ class SurfaceTests(unittest.TestCase):
 
 
 class StructuresTests(unittest.TestCase):
+    def check_modal_motion(self, body, dt, steps):
+        # Excite every free coordinate and compare the full vector at the end.
+        matrix = body.dynamical_matrix()
+        w, modes = np.linalg.eig(matrix)
+        kick = np.zeros_like(body.position)
+        kick[~body.fixed] = np.random.default_rng(37).uniform(-1, 1, len(w)) * 2e-7
+        q = ca.evolve(body, 0.04, dt, steps, displacement=kick)
+        coefficients = np.linalg.solve(modes, kick[~body.fixed])
+        # Exact amplification for the linear Verlet recurrence, also for w < 0.
+        phase = np.arccos(1 - 0.5 * dt**2 * w.astype(complex))
+        expected = modes @ (np.cos(steps * phase) * coefficients)
+        assert_allclose((q.position - body.position)[~body.fixed], expected.real,
+                        atol=2e-10, rtol=0)
+        assert_allclose(q.position[body.fixed], body.position[body.fixed], atol=0)
+
+    def test_suspension_cable_reactions_and_all_three_polarizations(self):
+        lam = 4 * np.sin(np.arange(1, 10) * np.pi / 20)**2
+        for axis in (0, 2):
+            body = ca.funicular_ring(axis)
+            r = np.diff(body.position, axis=0)
+            _, tension, _ = body.law.jet(ca.interval(r))
+            assert_allclose(tension * r[:, axis], 1/3)
+            slack = body.law.reference - 2 * tension / body.law.curvature
+            assert_allclose(body.law.jet(slack)[1:], 0)
+            force, _ = body.force_energy(body.position, 0.04)
+            assert_allclose(force[~body.fixed], 0, atol=2e-14)
+            assert_allclose(-force[[0, -1], axis], ca.SIGN[axis] * np.array([-1/3, 1/3]))
+            assert_allclose(-force[[0, -1], 1], 0.22)
+            mat = body.dynamical_matrix()
+            width = np.arange(27) % 3 == 2 - axis
+            assert_allclose(mat[np.ix_(width, ~width)], 0)
+            assert_allclose(np.linalg.eigvalsh(mat[np.ix_(width, width)]), tension[0]*lam)
+            w = np.linalg.eigvals(mat[np.ix_(~width, ~width)])
+            assert_allclose(w.imag, 0, atol=1e-12)
+            self.assertEqual(np.count_nonzero(w.real < 0), 0 if axis == 0 else 9)
+            assert_allclose([w.real.min(), w.real.max()],
+                            ([0.156082, 29.66881] if axis == 0 else [-20.905255, 3.26584]),
+                            atol=5e-6)
+            self.check_modal_motion(body, 0.01, 300 if axis == 0 else 60)
+
+    def test_mixed_suspension_with_small_or_signed_incremental_modulus(self):
+        for curvature in (0.0, 0.1, -40.0):
+            body = ca.funicular_ring(2, curvature=curvature)
+            w = np.linalg.eigvals(body.dynamical_matrix())
+            if curvature < 0:
+                self.assertGreater(abs(w.imag).max(), 0.17)
+                self.assertLess(w.real.min(), -8e-5)
+            else:
+                self.assertGreater(w.real.min(), 0.079)
+                assert_allclose(w.imag, 0, atol=1e-12)
+            self.check_modal_motion(body, 0.04, 200 if curvature >= 0 else 45)
+
+    def test_finite_amplitude_cables_under_gravity(self):
+        for axis, curvature in ((0, 40.), (2, 0.1), (2, 40.)):
+            body = ca.funicular_ring(axis, curvature=curvature)
+            rng = np.random.default_rng(37)
+            kick = rng.uniform(-0.005, 0.005, body.position.shape)
+            velocity = rng.uniform(-0.003, 0.003, body.position.shape)
+            unstable = axis == 2 and curvature == 40.
+            chunks, steps, dt = (5, 10, 0.02) if unstable else (12, 100, 0.04)
+            peak, min_tension = 0., np.inf
+            for _ in range(chunks):
+                result = ca.evolve(body, 0.04, dt, steps, kick, velocity)
+                kick, velocity = result.position - body.position, result.velocity
+                tension = body.law.jet(ca.interval(np.diff(result.position, axis=0)))[1]
+                peak = max(peak, abs(kick).max())
+                min_tension = min(min_tension, tension.min())
+            if unstable:
+                self.assertGreater(peak, 0.08)
+                self.assertEqual(min_tension, 0)
+            else:
+                self.assertLess(peak, 0.008)
+                self.assertGreater(min_tension, 0.7)
+
+    def test_ring_bending_threshold_and_full_arch_spectrum(self):
+        lam = 4 * np.sin(np.arange(1, 10) * np.pi / 20)**2
+        critical = ca.critical_ring_bending(1/3, 4., 10)
+        for axis in (0, 2):
+            for factor in (0.5, 1., 1.5):
+                body = ca.funicular_ring(axis, height=0.6, curvature=0., bending=factor*critical)
+                force, _ = body.force_energy(body.position, 0.04)
+                assert_allclose(force[~body.fixed], 0, atol=3e-14)
+                w = np.linalg.eigvalsh(body.dynamical_matrix())
+                expected = lam * (-5/6 + factor * critical * lam)
+                assert_allclose(w, np.repeat(expected, 3), atol=2e-13)
+                if factor != 1:
+                    self.check_modal_motion(body, 0.03, 160)
+        for axis, curvature, factor, stable in (
+            (0, 40., 1.01, True), (2, -40., 1.01, False), (2, -40., 10., True),
+        ):
+            body = ca.funicular_ring(axis, height=0.6, curvature=curvature, bending=factor*critical)
+            w = np.linalg.eigvals(body.dynamical_matrix())
+            self.assertEqual(np.all(w.real > 0) and np.max(abs(w.imag)) < 1e-10, stable)
+            self.check_modal_motion(body, 0.008, 180)
+
+    def test_bonded_barrel_width_fundamental_crosses_zero(self):
+        critical = ca.critical_ring_bending(1/3, 4., 10)
+        lam = 4 * np.sin(np.pi / 20)**2
+        for axis in (0, 2):
+            for factor in (0.5, 1.5):
+                body = ca.masonry_arch(axis, bending=factor * critical)
+                p = body.position
+                kick = np.zeros_like(p)
+                kick[:, 2 - axis] = 1e-5 * np.sin(np.pi * (p[:, axis] + 2) / 4)
+                q = ca.evolve(body, 0.04, 0.025, 200, displacement=kick)
+                w = (factor - 1) * (5/6) * lam
+                assert_allclose(q.position - p, np.cos(5*np.sqrt(complex(w))).real*kick,
+                                atol=2e-9, rtol=0)
+
     def test_standing_block_releases_and_grips(self):
         for confined in (False, True):
             body = ca.standing_block(confined=confined)

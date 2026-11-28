@@ -1,4 +1,4 @@
-"""Objective interval crystals and compression-only structures in observer time.
+"""Objective interval crystals and loaded structures in observer time.
 
 Coordinates are (x, y, u). Bond forces below are covectors until the mass
 metric is inverted. Each undirected edge is stored once.
@@ -20,6 +20,19 @@ EYE = np.eye(3)
 def interval(r):
     r = np.asarray(r)
     return 0.5 * np.sum(r * SIGN * r, axis=-1)
+
+
+def shell_volume(a, b, u_max):
+    """Volume with a < D/2 < b and |u| < u_max, on either side of the cone."""
+    if b <= a or u_max < 0:
+        raise ValueError("need an ordered interval and a nonnegative cutoff")
+    # Between these radii the section is a disk. Beyond them it is an annulus.
+    start = np.sqrt(max(0.0, -2 * b))
+    end = np.sqrt(max(0.0, -2 * a))
+    length = max(0.0, min(u_max, end) - start)
+    disk = length * (max(0.0, 2 * b) + length * (start + length / 3))
+    annulus = 2 * (b - a) * max(0.0, u_max - end)
+    return 2 * np.pi * (disk + annulus)
 
 
 def cone_green(r, branch="symmetric"):
@@ -90,6 +103,29 @@ class MasonryContact:
             -self.stiffness * closure,
             signature * self.stiffness * (closure > 0),
         )
+
+
+@dataclass(frozen=True)
+class FunicularJoint:
+    """Interval spring specified by its jet at the loaded geometry.
+
+    A cable goes slack at zero tension. A mortared arch has bilateral joints.
+    """
+
+    reference: np.ndarray
+    prestress: float
+    curvature: float
+
+    def jet(self, s):
+        delta = s - self.reference
+        tension = self.prestress + self.curvature * delta
+        energy = delta * (self.prestress + self.curvature * delta / 2)
+        curvature = np.full_like(delta, self.curvature)
+        if self.prestress > 0 and self.curvature != 0:
+            taut = tension > 0
+            energy = np.where(taut, energy, -self.prestress**2 / (2 * self.curvature))
+            return energy, np.maximum(tension, 0), curvature * taut
+        return energy, tension, curvature
 
 
 def bond_hessians(r, law):
@@ -191,13 +227,33 @@ def face_tractions(b, stress, normal, k, s):
     return decay, matrix
 
 
+@dataclass(frozen=True)
+class RingBending:
+    """Raw second-difference bending with equal and opposite dead end couples."""
+
+    triples: np.ndarray
+    modulus: float
+    end_moment: np.ndarray  # covector, conjugate to an unscaled edge difference
+
+    def add_forces(self, position, force):
+        left, mid, right = self.triples.T
+        turn = (position[right] - position[mid]) - (position[mid] - position[left])
+        moment = self.modulus * turn * SIGN - self.end_moment
+        np.add.at(force, left, -moment)
+        np.add.at(force, mid, 2 * moment)
+        np.add.at(force, right, -moment)
+        # The work of a constant end moment telescopes along each ring.
+        return self.modulus * interval(turn).sum() - turn.sum(axis=0) @ self.end_moment
+
+
 @dataclass
 class Lattice:
     position: np.ndarray
     edges: np.ndarray
     mass: np.ndarray
-    law: IntervalLaw | MasonryContact
+    law: IntervalLaw | MasonryContact | FunicularJoint
     fixed: np.ndarray  # componentwise Dirichlet supports
+    bending: RingBending | None = None
 
     def force_energy(self, position, gravity):
         """Scalar downwards gravity, or the potential gradient in a transported frame."""
@@ -212,7 +268,26 @@ class Lattice:
         np.add.at(force, i, pair)
         np.add.at(force, j, -pair)
         force -= self.mass[:, None] * gradient
-        return force, energy.sum() + self.mass @ (position @ gradient)
+        potential = energy.sum() + self.mass @ (position @ gradient)
+        if self.bending is not None:
+            potential += self.bending.add_forces(position, force)
+        return force, potential
+
+    def dynamical_matrix(self):
+        """Dense M^-1 K on free components at a differentiable equilibrium."""
+        nodes = np.eye(len(self.position))
+        i, j = self.edges.T
+        diff = nodes[j] - nodes[i]
+        h = bond_hessians(self.position[j] - self.position[i], self.law)
+        stiffness = np.einsum("ei,eab,ej->iajb", diff, h, diff, optimize=True)
+        stiffness = stiffness.reshape(self.position.size, self.position.size)
+        if self.bending is not None:
+            i, j, k = self.bending.triples.T
+            second = nodes[i] - 2 * nodes[j] + nodes[k]
+            stiffness += self.bending.modulus * np.kron(second.T @ second, G)
+        free = ~self.fixed.ravel()
+        inverse_mass = (SIGN / self.mass[:, None]).ravel()[free]
+        return inverse_mass[:, None] * stiffness[np.ix_(free, free)]
 
 
 @dataclass
@@ -356,6 +431,54 @@ def sliding_slab(axis, slope, gravity, dt, steps, shape=(4, 4, 4), law=None):
     return Motion(result.position @ frame.T, result.velocity @ frame.T, result.energy)
 
 
+def _funicular_stations(segments, span, height, gravity, mass):
+    if segments < 2 or min(span, gravity, mass) <= 0 or height == 0:
+        raise ValueError("need at least two segments, nonzero height and positive span, gravity, mass")
+    h = np.linspace(-span / 2, span / 2, segments + 1)
+    y = height * (1 - (2 * h / span) ** 2)
+    turn_y = -8 * height / segments**2
+    return h, y, mass * gravity / turn_y
+
+
+def _ring_bending(grid, modulus, turn_y):
+    if modulus < 0:
+        raise ValueError("bending modulus must be nonnegative")
+    if modulus == 0:
+        return None
+    triples = np.stack((grid[:-2], grid[1:-1], grid[2:]), axis=-1).reshape(-1, 3)
+    return RingBending(triples, modulus, modulus * turn_y * EYE[1])
+
+
+def funicular_ring(
+    axis, *, height=-0.6, segments=10, span=4.0, gravity=0.04,
+    mass=1.0, curvature=40.0, bending=0.0,
+):
+    """3D end-supported cable (height < 0) or mortared arch (height > 0).
+
+    Curvature is phi'' with respect to signed interval. Bending abutments
+    supply the dead end moments required by the parabolic equilibrium.
+    """
+    if axis not in (0, 2):
+        raise ValueError("use horizontal axis 0 or 2")
+    h, y, tension = _funicular_stations(segments, span, height, gravity, mass)
+    pos = np.zeros((segments + 1, 3))
+    pos[:, axis], pos[:, 1] = h, y
+    nodes = np.arange(len(pos))
+    edges = np.column_stack((nodes[:-1], nodes[1:]))
+    fixed = np.zeros(pos.shape, dtype=bool)
+    fixed[[0, -1]] = True
+    law = FunicularJoint(interval(np.diff(pos, axis=0)), tension, curvature)
+    return Lattice(pos, edges, np.full(len(pos), mass), law, fixed,
+                   _ring_bending(nodes, bending, mass * gravity / tension))
+
+
+def critical_ring_bending(thrust, span, segments):
+    """Strict threshold for all pinned width modes, using unscaled differences."""
+    if min(thrust, span) <= 0 or segments < 2:
+        raise ValueError("need positive thrust and span and at least two segments")
+    return thrust / ((span / segments) * 4 * np.sin(np.pi / (2 * segments)) ** 2)
+
+
 def masonry_arch(
     axis,
     segments=10,
@@ -366,8 +489,9 @@ def masonry_arch(
     gravity=0.04,
     mass=1.0,
     stiffness=40.0,
+    bending=0.0,
 ):
-    """Extruded funicular barrel with dry joints, two abutments and free surfaces.
+    """Extruded funicular barrel with dry joints and optional bonded ring bending.
 
     The projected weight per station determines joint closure. Adjacent courses
     and transverse rows touch at their natural intervals, with no tensile ties.
@@ -378,11 +502,10 @@ def masonry_arch(
         raise ValueError("geometry, load and stiffness must be positive")
     shape = (segments + 1, width_nodes, courses)
     stations, rows, layers = np.indices(shape).reshape(3, -1)
-    dx = span / segments
-    h = stations * dx - span / 2
-    pos = np.empty((len(h), 3))
-    pos[:, axis] = h
-    pos[:, 1] = rise * (1 - (2 * h / span) ** 2) + layers * 0.5
+    h, y, tension = _funicular_stations(segments, span, rise, gravity, mass)
+    pos = np.empty((len(stations), 3))
+    pos[:, axis] = h[stations]
+    pos[:, 1] = y[stations] + layers * 0.5
     pos[:, 2 - axis] = (rows - (width_nodes - 1) / 2) * 0.6
     edges = grid_edges(shape)
     i, j = edges.T
@@ -390,13 +513,13 @@ def masonry_arch(
     if np.any(np.abs(s) < 1e-14):
         raise ValueError("a null joint has no opening orientation")
     ring = stations[j] != stations[i]
-    thrust = mass * gravity * span**2 / (8 * rise * dx)
-    natural = s + np.sign(s) * ring * (thrust / (dx * stiffness))
+    natural = s - np.sign(s) * ring * (tension / stiffness)
     fixed = np.broadcast_to(
         ((stations == 0) | (stations == segments))[:, None], pos.shape
     ).copy()
     return Lattice(
-        pos, edges, np.full(len(pos), mass), MasonryContact(natural, stiffness), fixed
+        pos, edges, np.full(len(pos), mass), MasonryContact(natural, stiffness), fixed,
+        _ring_bending(np.arange(len(pos)).reshape(shape), bending, mass * gravity / tension),
     )
 
 
