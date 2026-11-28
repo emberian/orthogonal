@@ -84,8 +84,8 @@ def stationary(a2, b, seed, trials):
         except Exception:
             continue
         rows.append(dict(h=h.tolist(), volume=float(abs(np.linalg.det(h))), E=float(E),
-                         tau_over_scale=float(np.abs(tau).max() / sc), frozen=verdict(fz), rotating=verdict(fu)))
-    return dict(cloud=[1.0, a2, b], seed=seed, trials=trials, converged=len(found),
+                         tau=float(np.abs(tau).max()), scale=sc, frozen=verdict(fz), rotating=verdict(fu)))
+    return dict(a=[1.0, a2, b], seed=seed, trials=trials, converged=len(found),
                 distinct_stationary=len(rows), lattices=rows)
 
 

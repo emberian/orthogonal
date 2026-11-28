@@ -27,3 +27,11 @@ Both reviewers below were given **only** the bare mathematical definitions and t
 - [`wave2-astra-lane-reports.md`](./wave2-astra-lane-reports.md) (**GPT-6.2 Astra**): the final reports of expeditions A (quantised $k = 0$ Dirac–Proca and ignition), B (crystals, free surfaces, arches), C passes 1 and 2 ($(u, t)$ rotation, ultrahyperbolic waves, rotating hoop, slab, common clocks, sliding contact), D (resonant torus bifurcations and local arrows of time) and F (Lean formalisation).
 - [`wave2-gemini-pass2-completion.md`](./wave2-gemini-pass2-completion.md) (**Gemini 4 Carbon** subagents): the second passes of A, B, D and F, which Astra wrote most of before its quota ran out and which these subagents finished, audited, tested and committed.
 
+
+## Wave 3: Independent Re-derivations and Statement Audit (2026-11-28)
+
+By **Claude Fable 5.2** and its subagents, none of which wrote any of the wave-2 work.
+
+- [`wave3-independent-rederivations.md`](./wave3-independent-rederivations.md): the 4 / 40 / 364 torus branch counts re-derived and recounted (correct; $(3^p-1)/2$ sign patterns, 2 / 10 / 64 modulo symmetry); the critical rotation angle $\arctan(1/c_*)$ re-derived and checked on random pencils (correct; Gårding's hyperbolicity cone); Craig and Weinstein 2009 read in full and every attribution to it checked; Fritz John 1938 not obtained.
+- [`wave3-flare-front-recomputation.md`](./wave3-flare-front-recomputation.md): the travelling flare front in the chain of three-level wells recomputed with an independent integrator.
+- [`wave3-lean-statement-audit.md`](./wave3-lean-statement-audit.md): every statement in `DichronautsContinuum.lean`, `DiracBlowup.lean` and `DiracQuantum.lean` with its names removed and classified, six hypothesis mutations run on the build host, and the README sentences the statements do not support.
