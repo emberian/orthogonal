@@ -106,17 +106,17 @@ So in this family $S_{xx}=S_{yy}<0$ always. Over 845 tetragonal lattices and fiv
 | cloud $A$ | random starts | distinct free lattices | stable, frozen grain ($c>0$ / $c<0$) | stable, rotating grain ($c>0$ / $c<0$) |
 |---|---:|---:|---:|---:|
 | diag(1, 1, 0.3) | 400 | 3 | 0 / 0 | 0 / 0 |
-| diag(1, 1, 0.6) | 400 | 7 | 0 / 0 | 0 / 0 |
-| diag(1, 1, 1.8) | 400 | 8 | 0 / 0 | 0 / 0 |
-| diag(1, 1, 4) | 400 | 8 | 0 / 0 | 0 / 0 |
-| diag(1, 0.5, 1.6) | 400 | 4 | 0 / 0 | 0 / 0 |
-| diag(1, 2, 0.5) | 400 | 6 | 0 / 0 | 0 / 0 |
+| diag(1, 1, 0.6) | 400 | 8 | 0 / 0 | 0 / 0 |
+| diag(1, 1, 1.8) | 400 | 9 | 0 / 0 | 0 / 0 |
+| diag(1, 1, 4) | 400 | 9 | 0 / 0 | 0 / 0 |
+| diag(1, 0.5, 1.6) | 400 | 3 | 0 / 0 | 0 / 0 |
+| diag(1, 2, 0.5) | 400 | 7 | 0 / 0 | 0 / 0 |
 | diag(1, 0.4, 2.5) | 400 | 1 | 0 / 0 | 0 / 0 |
 | diag(1, 0.7, 0.2) | 400 | 3 | 0 / 0 | 0 / 0 |
-| diag(1, 1.5, 3) | 400 | 2 | 0 / 0 | 0 / 0 |
+| diag(1, 1.5, 3) | 400 | 4 | 0 / 0 | 0 / 0 |
 | diag(1, 0.3, 0.6) | 400 | 5 | 0 / 0 | 0 / 0 |
 
-Residuals $|\tau|$ are at most $3\times10^{-10}$ of the sum of the absolute values of the terms, so these are genuine equilibria: 47 distinct free-standing lattices. Every one has $\omega^2$ of both signs (or complex) over 60 sampled zone points, with the grain frozen and with the grain free. The starts are random, so this is a sample of the equilibria and not a classification.
+Residuals $|\tau|$ are at most $4\times10^{-10}$ of the sum of the absolute values of the terms, so these are genuine equilibria: 52 distinct free-standing lattices. Every one has $\omega^2$ of both signs (or complex) over 60 sampled zone points, with the grain frozen and with the grain free. The starts are random, so this is a sample of the equilibria and not a classification (an earlier run of the same search with a different draw order found 47).
 
 **Held crystals.** At fixed tetragonal cell (forces and torques vanish by symmetry):
 

@@ -49,6 +49,7 @@ Wave 2 replaced the Wave-1 2D dead-load skyhooks (`dichronauts/deformable_matter
 
 1. **Factorized single-site quantum wells vs. entangled multi-mode quantum RQED:**
    - Wave 2 solved the exact $k = 0$ Fock sector across all spin-statistics branches and demonstrated genuine threshold nucleation into linearly stable cold rock in a 1+1D 3-level neutral ladder chain (`orthogonal-ignition.md` §3).
+   - Wave 3 recomputed the 3-level front (`reviews/wave3-flare-front-recomputation.md`). The corrections have **not** been applied to `notes/orthogonal-ignition.md`: its undamped hit-time table is not converged beyond cell 10, its undamped speed "about 0.58" is a transient (the locked speed is 0.6356), its free group-speed bound 0.6951 should be 0.7298, its undamped energy error at $dt = 0.04$ is 0.28 and not 0.06, and the damped second-level modes are neutral, not decaying. The existing unit test asserts only that 48 cells ignite in order.
    - However, both the 2-level Bloch ring and the 3-level ladder chain evolve **product states of pinned single-site quantum wells coupled to a classical Proca field**: there is no inter-site fermion hopping, no multi-site photon-matter entanglement, and no mechanical acoustic phonons recoil-Broadening the wells. Solving the genuinely quantum, translation-invariant 1+1D coupled Dirac–Proca field theory on a multi-mode shell (or the massless/massive $(+,+)$ **Riemannian Schwinger model** via Euclidean bosonisation) is still unbuilt.
 
 2. **Indefinite Euclidean action and non-perturbative QFT:**
