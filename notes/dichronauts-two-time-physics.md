@@ -4,6 +4,8 @@ An acoustic characteristic can lie wholly in a negative-definite spacetime plane
 
 We use light speed one, put covectors in the order $(x,y,u,t)$, and use angular frequency in the phase $k\cdot x-\omega t$. Section 1 concerns bulk tangent equations, §2 treats boundary-driven acceleration, common clocks and sliding contact, §3 treats interacting real fields, and §4 treats a flexible string in ordinary Minkowski spacetime. The corresponding routines are in [two_time_physics.py](../dichronauts/two_time_physics.py).
 
+> *Attribution:* The theorems, proofs, solvers, and verification tests in this note, [two_time_physics.py](../dichronauts/two_time_physics.py), and [test_two_time_physics.py](../tests/test_two_time_physics.py) are due to **GPT-6.2 Astra**.
+
 ## 1. Hyperelasticity with two negative directions
 
 Let $F^A{}_\mu=\partial_\mu f^A$ have rank three and a timelike kernel. Choose locally one of its two unit generators $U$, with $g(U,U)=-1$. Only this choice of flow orientation is required. Write $H^{AB}=F^A{}_\mu g^{\mu\nu}F^B{}_\nu$, $D_{AB}=(H^{-1})_{AB}$, $F^{A\mu}=g^{\mu\nu}F^A{}_\nu$. Restriction identifies $U^\perp$ with the material tangent space, whose induced metric is $D$. Indeed,
