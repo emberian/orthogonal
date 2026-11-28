@@ -9,6 +9,7 @@ from orthogonal.quantum_and_ignition import (
     boson_range_distance, boson_vacuum, classical_energy, classical_evolution, classical_pole_spark,
     classical_rhs, classical_spark,
     collective_block, density_ratios, fermion_block, first_crossings, ia_quench,
+    ladder_energy, ladder_evolution, ladder_potential, ladder_spark,
 )
 from orthogonal.riemannian_1d import DiracProcaParams1D, DiracProcaState1D, dirac_proca_energy_1d
 
@@ -105,10 +106,27 @@ class QuantumBlocks(unittest.TestCase):
 
     def test_deficiency_trial_keeps_exterior_flux(self):
         p = Mode(m=.5, e=1.4)
-        dist = boson_range_distance(p, 0)
+        dist, smin0 = boson_range_distance(p, 0, return_smin=True)
         # One trial column with one outgoing |1,1,1> matrix element.
         self.assertAlmostEqual(dist, abs(p.h)/np.sqrt((p.M/2+p.m)**2+1+p.h**2))
-        self.assertLess(boson_range_distance(p, 8), boson_range_distance(p, 3))
+        self.assertAlmostEqual(smin0, np.sqrt((p.M/2+p.m)**2+1+p.h**2))
+        for q, cutoff, basis in [(0, 4, (0, 0)), (0, 5, (0, 1)), (-2, 4, (1, 2))]:
+            d_lu, smin_lu = boson_range_distance(p, cutoff, q, basis, return_smin=True)
+            stride = cutoff + 2
+            full = boson_block(p, cutoff+1, cutoff+1, q).toarray() + 1j*np.eye(stride**2)
+            idx = np.arange(stride**2).reshape(stride, stride)
+            parity = np.indices(idx.shape).sum(axis=0) % 2 == sum(basis) % 2
+            rows = idx[parity]
+            cols = idx[:-1, :-1][parity[:-1, :-1]]
+            sub = full[rows][:, cols]
+            target = np.zeros(len(rows))
+            target[rows.searchsorted(idx[basis])] = 1.
+            coeff, *_ = np.linalg.lstsq(sub, target, rcond=None)
+            self.assertAlmostEqual(d_lu, np.linalg.norm(target - sub @ coeff), places=13)
+            self.assertAlmostEqual(smin_lu, np.linalg.svd(sub, compute_uv=False)[-1], places=10)
+            self.assertGreater(smin_lu, 1.)
+        distances = [boson_range_distance(p, k) for k in (0, 2, 5, 10)]
+        self.assertTrue(all(a > b for a, b in zip(distances, distances[1:])))
         self.assertLess(boson_range_distance(Mode(e=0.), 4), 1e-15)
 
     def test_density_at_atomic_gap_and_fcc_window_onset(self):
@@ -211,6 +229,91 @@ class SpatialIgnition(unittest.TestCase):
                 self.assertLess(hits[13], 5.5)
             else:
                 self.assertEqual(np.isfinite(hits).sum(), 1)
+
+    def test_ladder_bistable_potential_and_linear_stability(self):
+        p = Mode(m=2.1, M=1., e=2.1)
+        dx = 2.1
+        d, f = .66, 2.
+        self.assertAlmostEqual(ladder_potential(0., dx, p), 0., places=15)
+        eps = 1e-5
+        curvature = (ladder_potential(eps, dx, p) + ladder_potential(-eps, dx, p)) / eps**2
+        exact_curvature = p.M**2 - 2*p.e**2*d**2/(p.m*dx)
+        self.assertGreater(exact_curvature, 0.)
+        self.assertAlmostEqual(curvature, exact_curvature, places=7)
+        # Rational parametrization lambda = -m*t of the adiabatic ground sheet.
+        t = np.array([.004, .5, 2.0])
+        a_param = (p.m/p.e)*np.sqrt(t*(1+t)*(2+t)/(2*d**2 + (d**2+f**2)*t))
+        np.testing.assert_allclose(ladder_potential(a_param, dx, p),
+                                   .5*(p.M*a_param)**2 - p.m*t/dx, atol=1e-14)
+        np.testing.assert_allclose(ladder_potential(-a_param, dx, p),
+                                   ladder_potential(a_param, dx, p), atol=1e-14)
+        grid_a = np.linspace(0., 3., 601)
+        pot = ladder_potential(grid_a, dx, p)
+        barrier = pot[(grid_a > .05) & (grid_a < .5)].max()
+        well_min = pot.min()
+        self.assertGreater(barrier, 1.4e-3)
+        self.assertLess(well_min, -.88)
+        # Dynamic linear stability across every Bloch mode on the staggered ring:
+        for k_hat_sq in (0., (2/dx)**2):
+            beta = 1 - k_hat_sq/p.M**2
+            # Coupled (x=Re v, y=Im v, a, F) Jacobian around (u,v,w,a,F)=(1,0,0,0,0).
+            jac = np.array([[0., p.m, 0., 0.],
+                            [-p.m, 0., -p.e*d, 0.],
+                            [0., 0., 0., beta],
+                            [-2*p.e*d/dx, 0., -p.M**2, 0.]])
+            eigs = np.linalg.eigvals(jac)
+            self.assertLess(np.max(abs(eigs.real)), 1e-14)
+            omega_sq = np.unique(np.round(abs(eigs.imag)**2, 12))
+            roots = np.roots([1., -(p.m**2 + beta*p.M**2), beta*p.m**2*exact_curvature])
+            np.testing.assert_allclose(omega_sq, np.sort(roots), atol=1e-11)
+            self.assertGreater(omega_sq[0], .01)
+            jac_damped = jac.copy()
+            jac_damped[3, 3] = -.16
+            self.assertLess(np.max(np.linalg.eigvals(jac_damped).real), -1e-3)
+
+    def test_ladder_strang_order_and_bistable_nucleation(self):
+        p = Mode(m=2.1, M=1., e=2.1)
+        dx = 2.1
+        small = Ring.staggered(16, dx)
+        spark = ladder_spark(small, .22)
+        E_init = ladder_energy(small, p, spark)
+        self.assertAlmostEqual(E_init, .5*dx*(1 - 2/(dx*p.M)**2)*.22**2, places=14)
+        finals = []
+        energy_errors = []
+        for steps in (120, 240, 480):
+            _, y = ladder_evolution(small, p, spark, 6./steps, steps, sample_every=steps)
+            finals.append(y[-1])
+            energy_errors.append(abs(ladder_energy(small, p, y[-1]) - E_init))
+            np.testing.assert_allclose(np.sum(abs(y[:, :3])**2, axis=1), 1., atol=1e-13)
+        self.assertAlmostEqual(np.linalg.norm(finals[0]-finals[1]) /
+                               np.linalg.norm(finals[1]-finals[2]), 4., delta=.15)
+        self.assertGreater(energy_errors[0]/energy_errors[1], 3.5)
+
+        ring = Ring.staggered(48, dx)
+        barrier_energy = dx * ladder_potential(np.linspace(.05, .4, 200), dx, p).max()
+        self.assertLess(ladder_energy(ring, p, ladder_spark(ring, .035)), barrier_energy)
+        self.assertGreater(ladder_energy(ring, p, ladder_spark(ring, .22)), 8*barrier_energy)
+        for loss in (0., .16):
+            t_sub, y_sub = ladder_evolution(ring, p, ladder_spark(ring, .035), .05, 2000,
+                                            sample_every=5, loss=loss)
+            np.testing.assert_allclose(np.sum(abs(y_sub[:, :3])**2, axis=1), 1., atol=1e-13)
+            self.assertLess(np.max(abs(y_sub[:, 3])), .21)
+            pop_sub = abs(y_sub[:, 1])**2 + abs(y_sub[:, 2])**2
+            self.assertEqual(np.isfinite(first_crossings(t_sub, pop_sub, .3)).sum(), 0)
+            self.assertEqual(np.isfinite(first_crossings(t_sub, y_sub[:, 3].real**2, 1.)).sum(), 0)
+
+            t_sup, y_sup = ladder_evolution(ring, p, ladder_spark(ring, .22), .05, 2000,
+                                            sample_every=5, loss=loss)
+            np.testing.assert_allclose(np.sum(abs(y_sup[:, :3])**2, axis=1), 1., atol=1e-12)
+            pop_sup = abs(y_sup[:, 1])**2 + abs(y_sup[:, 2])**2
+            m_hits = first_crossings(t_sup, pop_sup, .3)
+            l_hits = first_crossings(t_sup, y_sup[:, 3].real**2, 1.)
+            self.assertEqual(np.isfinite(m_hits).sum(), 48)
+            self.assertEqual(np.isfinite(l_hits).sum(), 48)
+            np.testing.assert_allclose(m_hits[25:36], m_hits[23:12:-1], atol=1e-9)
+            self.assertTrue(np.all(np.diff(m_hits[24:36]) > 0))
+            if loss:
+                self.assertLess(ladder_energy(ring, p, y_sup[-1]), -50.)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,8 @@ The homogeneous positive-norm fermion model has a finite supply of current and a
 
 Egan's kinematics gives $E=m/\sqrt{1+v^2}$. Emission can pay for positive photon energy by increasing the speed of matter. Slow free matter and freely creatable light have opposite temperature signs. His solid is protected by gaps large compared with the *maximum* single-photon energy. The following is an interacting, observer-time model on a spatial circle. Egan gives the classical vertex and a free-field quantisation on a spacetime torus. [Plus, Minus](https://www.gregegan.net/ORTHOGONAL/00/PM.html) · [Thermodynamics](https://www.gregegan.net/ORTHOGONAL/05/Thermodynamics.html) · [Quantum effects in solids](https://www.gregegan.net/ORTHOGONAL/07/QM.html#QSOLIDS) · [Coupled Lagrangian](https://www.gregegan.net/ORTHOGONAL/07/QMExtra.html#CEM) · [Free Dirac quantisation](https://www.gregegan.net/ORTHOGONAL/07/QMExtra.html#CQD)
 
+> *Attribution:* The homogeneous sector and domain theorems (§1, including the Branch II bosonic deficiency theorem and Hermite outgoing-flux construction), the Egan-unit saddle comparisons (§2), the localized lattice blowup theorem and spatial ring models (§3), and [`orthogonal/quantum_and_ignition.py`](../orthogonal/quantum_and_ignition.py) are due to GPT-6.2 Astra; the writeup and verification tests for the three-level bistable ladder in §3 were completed by Gemini 4 Carbon.
+
 ## 1. One homogeneous mode
 
 Write $M=m_{\rm ph}>0,\ m>0,\ L=L_x,\ \hbar=1$, and use a constant spinor basis divided by $\sqrt L$. The homogeneous field momentum is $LF$, so $[A,F]=i/L$. With $n=c^\dagger c$,
@@ -83,9 +85,78 @@ $$
 $$
 For each fixed trial, truncating the coherent state converges in the graph norm of this polynomial on the trial, by factorial tails. This proves unboundedness on the specified core, including in the neutral sector where the Gauss term vanishes. At $e=0$ it is a sum of free oscillators.
 
-**What is known here about uniqueness.** On finite sums this real symmetric matrix is closable. Complex conjugation interchanges its two deficiency spaces, including separately in each $q$ and parity block. Thus self-adjoint extensions exist. Essential self-adjointness would require both spaces to vanish. Along jointly increasing $r,l$, the hops are of order $r^{3/2}$. An inverse-hop Carleman sum of order $\sum r^{-3/2}$ cannot certify uniqueness. One diagonal ray is not invariant, so a scalar limit-circle proof on that ray would be invalid.
+**Deficiency theorem.** For $m,M,L>0$ and $e\ne0$, the restriction to finite occupations has indices $(\infty,\infty)$ **in each fixed charge, including $q=0$, and in each of its two parities**. Here infinity is countable Hilbert dimension. At $e=0$ the diagonal operator on the same core is essentially self-adjoint. For nonzero coupling an extension must choose a unitary identification of deficiency spaces to specify evolution.
 
-There is an exact variational test for the missing boundary condition. For any basis ket $v$, let $d_B=\inf\|v-(H+i)w\|$ over $w$ supported on $0\le r,l\le B$, using the **full** action of $H$ in the norm. The increasing trial spaces exhaust the core. Orthogonal complementation of the closure of their images gives $d_B\downarrow\|P_{\ker(H^*-i)}v\|$. Thus essential self-adjointness is equivalent to zero limits on every basis ket. The finite minimization includes the exterior row and column of hops. Using only the square matrix $P_BHP_B$ within the trial rectangle in this test would falsely give zero at every cutoff. For $q=0,\ v=|0,0,0\rangle,\ m=0.5,\ M=L=1,\ e=1.4$, the distances at $B=4,8,16,32,48$ are $0.37375,0.32851,0.29224,0.26419,0.25070$. These are **upper** bounds. They establish neither a positive limiting deficiency nor uniqueness.
+**From pairs to a radial dilation.** Set $g=|e|/\sqrt L$ (photon reflection absorbs the sign). In the neutral block $K_0=r+1/2$, $K_+|r\rangle=(r+1)|r+1\rangle$, $K_- = K_+^*$ realize $D^+_{1/2}$ on the core. At general charge the lowest weight is $(|q|+1)/2$. Write $p=-i\partial$. In the two real matter oscillator coordinates rotate to $u_\pm=(q_1\pm q_2)/\sqrt2$. Apart from the fixed Gauss constant the operator is
+$$
+\tfrac12(p_x^2+M^2x^2)+\tfrac12(m-gx)(p_+^2+u_-^2)
+                         +\tfrac12(m+gx)(p_-^2+u_+^2).
+$$
+Its second-order symbol changes signature at $gx=\pm m$. These planes are noncharacteristic in their normal direction, with coefficient $1/2$ for $p_x^2$. In particular the maximal distributional equation with $u,Hu\in L^2$ implies that $u$ and $\partial_xu$ transmit continuously in the tangential distribution sense. Indeed after localization in the tangential variables $\partial_x^2 u$ is locally square integrable in $x$ with values in $H^{-2}$ there, hence there are both traces. A jump in either would produce a delta derivative or a delta in $Hu$. The same expression applies in a charge sector by retaining its scalar Gauss term.
+
+Fourier-transform $u_-$ so that the matter quadratic becomes $m(|p|^2+|v|^2)/2+gx(|v|^2-|p|^2)/2$ in two coordinates $v$. The charge $u_+u_-+p_+p_-$ becomes angular momentum up to orientation. A common oscillator phase-space rotation through $\pi/4$ takes the current to the dilation $(v\cdot p+p\cdot v)/2$ and preserves angular momentum. In polar coordinates keep the normalized angular harmonic of charge $q$, write $R=|v|$, and multiply the radial function by $\sqrt R$. In $L^2(dx\,dR)$ the exact operator is
+$$
+H_q=-\tfrac12\partial_x^2+\tfrac12M^2x^2
++\tfrac m2\left(-\partial_R^2+(q^2-1/4)/R^2+R^2\right)
+-igx(R\partial_R+1/2)-\kappa q^2. \tag{II.1}
+$$
+Regularity at the radial origin comes from the original oscillator core. All witnesses below vanish near that origin. These coordinate changes preserve Schwartz functions and map the matter basis to radial oscillator (Laguerre) functions times the angular harmonic, up to phases. The fixed-$x$ hyperbolic generator at $|gx|>m$ is conjugate to a real multiple of the dilation (whose logarithmic radial coordinate gives full real spectrum). Freezing its spectral label misses the escape in (II.1). Nor does a Nelson estimate with $(1+N_{\rm tot})^p$ settle the domain: two neighboring kets $(r,l)=(r,r),(r+1,r+1)$ in relative phase $i$ give a commutator of size $r^{p+1/2}$ against a comparison form of size $r^p$, for every $p>0$.
+
+**A square-integrable outgoing channel.** It suffices to construct vectors $u$ in the adjoint domain with nonzero boundary form. They need not solve a nonreal eigenvalue equation. Use $s=\sqrt R,\ y=x/s$, and set
+$$
+d=\sqrt{m/3},\quad Y=\sqrt{2d/g},\quad
+C=\tfrac{gY}{4}(1+i\sqrt{15}),\quad b=\Im C,\quad z=s^{3/2}(y-Y).
+$$
+Take the phase $S=s^3 f(y)+s h(y)$ with
+$$
+f=-Yd/3+d(y-Y)+C(y-Y)^2/2,\qquad A=(3f-yf')/2 .
+$$
+Thus $S_x=s^2 f'+h'$ and $S_R=sA+(h-yh')/(2s)$. In the conjugated operator the coefficients of $s^4$ and $s^2$ from the phase and potential are respectively
+$$
+E=f'^2/2+m/2+gyA,\qquad
+G=(f'-gy^2/2)h'+gyh/2+M^2y^2/2+mA^2/2 .
+$$
+At $Y$, $f'=gY^2/2$ and $E=E'=E''=0$. The last cancellation requires $C^2-(gY/2)C+2gd=0$, whose positive imaginary root gives precisely the decaying transverse Gaussian. Choose $h=h_0+h_1(y-Y)$ with
+$$
+h_0=-\frac{M^2Y^2+mA(Y)^2}{gY},\qquad
+h_1=-\frac{gh_0/2+M^2Y+mA(Y)A'(Y)}{C-gY/2}.
+$$
+These impose $G(Y)=G'(Y)=0$ and $h_0$ is real. On the ray, $p_x\sim gx^2/2$, $R p_R\sim-gx^3/2$ and $\dot x\sim gx^2/2$, giving $x\sim2/[g(t_*-t)]$. A one-coordinate energy balance along this ray would have quartic term $-g^2x^4/8$. The radial motion and the changing matter current produce this balance.
+
+For the first witness take $u=s^k e^{iS}$ with $k=-1-C/(gY)$. Multiply by smooth cutoffs equal to one at large $s$ and near $Y$, supported in $s>1,\ |y-Y|<Y/2$. Indeed the remaining order-$s$ scalar term is $-is[f''+gy(k+1)]/2$, which cancels at $Y$. With $y-Y=s^{-3/2}z$, the eikonal errors are $O(s^{-1/2}|z|^3)$ and $O(s^{-1}|z|^2)$ on the cutoff support. The remaining scalar terms are bounded by polynomials in $z$ uniformly for $s\ge1$. Squared amplitudes have the integrable transverse weight $\exp[-bz^2-2s^{-1/2}\Im(h_1)z]$. Since $\Re k=-5/4$ and $dx=s^{-1/2}dz$ on a slice, both $u$ and $H_q u$ have squared slice norms $O(s^{-3})$, integrable in $dR=2s\,ds$. Derivatives of the transverse cutoff have exponentially small tails. Integration against each Schwartz core vector now puts $u$ in the adjoint domain.
+
+The radial probability flux on a slice is
+$$
+\int_{\mathbb R}\left[m\,\Im(\bar u\,\partial_Ru)+gxR|u|^2\right]dx .
+$$
+The derivative term tends to zero, while the dilation term tends to $gY\int e^{-bz^2}dz>0$. Green's identity on $R<R_0$, followed by $R_0\to\infty$, identifies this limit with $-2\Im\langle u,H_q^*u\rangle$ (inner product linear in its second argument). A self-adjoint closure would force zero. This alone decides nonuniqueness in the neutral sector.
+
+**Counting the independent boundary data.** Let $P_n$ be a degree-$n$ Hermite polynomial for the weight $e^{-bz^2}$, so $TP_n=bnP_n$ for $T=-\partial_z^2/2+bz\partial_z$. In the same cutoff packet use
+$$
+k_n=-1-(C+2ibn)/(gY),\qquad
+u_n=s^{k_n} e^{iS}[P_n(z)+s^{-1/2}Q_n(z)] .
+$$
+For clarity, on a polynomial $P$ the terms larger than order one after division by $s^{k_n}e^{iS}$ are exactly
+$$
+s(T-bn)P-i s^{1/2}D\,P',\qquad D=h_1-mY A(Y)/2.
+$$
+Indeed $z_x=s^{1/2}$, $z_R=-Y/(2s^{1/2})+z/(4s^2)$. In the first derivative term $-i[S_xz_x+(gxR+mS_R)z_R]P'$, the order-$s^{5/2}$ part cancels and the order-$s$ coefficient is $-i(C-gY/4)z=bz$. The remaining order-$s^{1/2}$ coefficient is $-iD$. The radial second derivative of $P$ contributes only bounded terms. Replacing $k_n$ by $k_n-1/2$ adds $igY/4$ inside the leading transport operator. As $T P_n'=b(n-1)P_n'$, taking
+$$
+Q_n=iD\,P_n'/(-b+igY/4)
+$$
+cancels the order-$s^{1/2}$ error. What remains is uniformly bounded by a polynomial in $|z|$ times the Gaussian packet envelope, so the same adjoint-domain estimate holds for every fixed $n$.
+
+For a finite sum $\sum c_nu_n$ the limiting flux is $gY\sum |c_n|^2\int e^{-bz^2}|P_n|^2 dz$. Off-diagonal leading terms vanish by Hermite orthogonality even though the longitudinal phases depend on $n$. Thus the boundary form has infinite positive dimension. In the von Neumann decomposition it vanishes on the minimal domain and has opposite definite signs on $\ker(H_q^*\mp i)$. Complex conjugation in the occupation basis interchanges those spaces, proving both indices infinite. Finally the conserved parity reflects $x$ and applies a matter-only unitary. It sends our positive-$x$ support to negative $x$. Projecting each packet into either parity therefore halves its boundary form, with zero cross terms. This proves the parity assertion as well.
+
+**Laguerre–Hermite cutoff check.** For any basis ket $v$, let $d_B=\inf\|v-(H+i)w\|$ over $0\le r,l\le B$, using the **full** action of $H$. The increasing trial spaces exhaust the core, hence $d_B\downarrow\|P_{\ker(H^*-i)}v\|$. In the polar basis $r$ counts radial Laguerre nodes and $l$ counts photon Hermites. Retain the exterior hops in the target parity. Writing $J$ for the inclusion and $A=HJ$, the rectangular matrix $A+iJ$ has Gramian $I+A^tA$. The inverse Gramian gives its least singular value without a dense SVD. For the neutral vacuum, $m=.5,\ M=L=1,\ e=1.4$:
+
+| Maximum of both indices $B$ | Even trial columns | Vacuum distance $d_B$ | Least singular value |
+|---:|---:|---:|---:|
+| 48 | 1,201 | .25069845 | 1.30826852 |
+| 96 | 4,705 | .23151454 | 1.29182125 |
+| 160 | 12,961 | .21998105 | 1.28180751 |
+
+The distances are upper bounds on one projector diagonal's square root. The singular values bound the action on its domain from below (always by at least 1). Deficiency concerns the orthogonal complement on the **range** side. The outgoing flux proves the dimension independently of a cutoff extrapolation.
 
 Evolving the same vacuum with a reflecting hard wall on each occupation gives the following. $p_\partial$ counts the probability on the outer row or column, counting their shared corner once.
 
@@ -97,7 +168,7 @@ Evolving the same vacuum with a reflecting hard wall on each occupation gives th
 | 24 | .825889 | .23020 | .33314 | 6.1598 | .0367 |
 | 32 | .825889 | .23022 | .32335 | 7.5477 | .0242 |
 
-For any self-adjoint extension and normalized finite evolution $u_B(t)$, variation of constants bounds the norm error by $\int_0^t\|(1-P_B)HP_Bu_B(s)\|\,ds$ for the same initial ket. This follows by differentiating $e^{isH_{\rm ext}}u_B(s)$. The weights on the boundary grow with $B$, so small boundary probability alone gives no uniform error bound. The late occupation is strongly cutoff-sensitive. A finite-time quantum reflection law or a proof of non-essential self-adjointness remains open in this calculation.
+For any self-adjoint extension and normalized finite evolution $u_B(t)$, variation of constants bounds the norm error by $\int_0^t\|(1-P_B)HP_Bu_B(s)\|\,ds$ for the same initial ket. This follows by differentiating $e^{isH_{\rm ext}}u_B(s)$. The weights on the boundary grow with $B$, so small boundary probability alone gives no uniform error bound. The late occupation is strongly cutoff-sensitive. The theorem explains why the finite-occupation Hamiltonian alone supplies no unique reflection law.
 
 ### III. A ghost pair and an actual complex doublet
 
@@ -269,16 +340,85 @@ Increasing the ring to 64 sites reproduces every tabulated time to .01. The two 
 
 **Band-limited photons with the same fixed wells.** At $B=8,N_x=48,L=192,\theta=.8\pi$, equation (3) has $d_0=17/48$. At $e=3$ the uniform state is now linearly stable. By $t=40$, 6 sites have crossed the light threshold and 5 the matter threshold. At $e=4$ it is unstable, and 45 sites have crossed the light threshold and 40 the matter threshold by the same time. In this run the antipode first crosses at $t=29.43$ (light) and $35.31$ (matter), yet some nearer sites have still not crossed at 40. A sharp momentum projector precludes interpreting these passages as a unique local front velocity.
 
+### Three-level bistable wells and nucleation into linearly stable rock
+
+A single two-level parity doublet cannot support detonation into a **linearly stable** dark ground state. Its static ground-sheet energy density $V_2(a)=\tfrac12 M^2 a^2+\Delta^{-1}\big(\tfrac12 m-\sqrt{m^2/4+e^2d^2a^2}\big)$ satisfies $\partial^2 V_2/\partial(a^2)^2>0$ for all $a^2\ge 0$. Whenever $a=0$ is a local minimum, $V_2(a)>V_2(0)$ for every $a\ne 0$, leaving no lower-energy polarized state to drive a front.
+
+Add the next parity-even bound level. Place one normalized neutral three-level well $\psi_j=(u_j,v_j,w_j)^t$ ($\|\psi_j\|_2=1$) per staggered cell of length $\Delta$, with bare energies $(0,m,2m)$, parity-allowed transition dipoles $d$ ($0\leftrightarrow 1$) and $f$ ($1\leftrightarrow 2$), and vanishing monopole charge $j^t=0$. Because each neutral well has $T\equiv 0$, eliminating $b=A_t=D_xF/M^2$ leaves no onsite charge-variance term and gives the exact local Hamiltonian
+$$
+ H=\sum_j\left[\frac{\Delta}{2}\left(F_j^2+M^2a_j^2-\frac{(D_xF_j)^2}{M^2}\right)
+ +m\big(|v_j|^2+2|w_j|^2\big)+ea_jJ_j\right],\qquad
+ J_j=2\operatorname{Re}\big((\overline{du_j+fw_j})v_j\big).
+ \tag{4}
+$$
+With canonical field pair $(a_j,\Delta F_j)$, Schrödinger matter bracket $i\dot\psi_j=\partial H/\partial\bar\psi_j$, and optional passive photon momentum damping $\gamma\ge 0$, the evolution equations are
+$$
+ \dot a=\Big(1+\frac{GD_x}{M^2}\Big)F,\qquad
+ \dot F=-M^2a-\frac{e}{\Delta}J-\gamma F,\qquad
+ i\frac{d}{dt}\begin{pmatrix}u_j\\v_j\\w_j\end{pmatrix}
+ =\begin{pmatrix}0&eda_j&0\\eda_j&m&efa_j\\0&efa_j&2m\end{pmatrix}
+ \begin{pmatrix}u_j\\v_j\\w_j\end{pmatrix}.
+$$
+When $2/\Delta<M$, every lattice Fourier symbol $\beta_k=1-\hat k^2/M^2\in[1-4/(\Delta^2 M^2),1]$ is strictly positive, so the kinetic form is positive definite and momentum damping satisfies $\dot H=-\gamma\Delta\sum_j[F_j^2-(D_xF_j)^2/M^2]\le 0$.
+
+**Exact linear stability of cold rock.** Linearizing around the dark ground state $(u_j,v_j,w_j,a_j,F_j)=(1,0,0,0,0)$ decouples $w_j$ at real frequency $2m$, while $\operatorname{Re}v_k$ and $(a_k,F_k)$ obey
+$$
+ (s^2+\gamma s+\beta_k M^2)(s^2+m^2)=\frac{2\beta_k e^2 d^2 m}{\Delta}.
+$$
+At $\gamma=0$, the discriminant in $s^2$ is $(m^2-\beta_k M^2)^2+8\beta_k e^2 d^2 m/\Delta>0$ and the sum of roots is negative, so both normal-mode squared frequencies $\omega_\pm^2(k)=-s^2$ are strictly positive for **every** wavenumber $k$ if and only if
+$$
+ M^2-\frac{2e^2 d^2}{m\Delta}>0.
+ \tag{5}
+$$
+Under (5) and $\gamma>0$, all four Routh–Hurwitz determinants of the quartic in $s$ are likewise strictly positive ($\gamma>0$, $\gamma\beta_k M^2>0$, $2\gamma^2\beta_k e^2 d^2 m/\Delta>0$, and $a_0>0$), making the dark state exponentially asymptotically stable in every Bloch mode except the trivial global phase of $u$.
+
+**Adiabatic double well and sub-barrier trapping.** Minimizing (4) at static homogeneous $a$ and $F=0$ over $\|\psi\|_2=1$ defines the adiabatic potential density $V(a)=\tfrac12 M^2a^2+\lambda_{\min}(H_{\rm matter}(a))/\Delta$. Writing $\lambda_{\min}=-mt$ with $t\ge 0$ turns the secular cubic $\lambda(\lambda-m)(\lambda-2m)=e^2a^2[(d^2+f^2)\lambda-2md^2]$ into an exact rational parametrization of the ground sheet:
+$$
+ a^2(t)=\frac{m^2}{e^2}\frac{t(1+t)(2+t)}{2d^2+(d^2+f^2)t},\qquad
+ V(a(t))=\tfrac12 M^2 a^2(t)-\frac{m}{\Delta}t.
+$$
+Since $da^2/dt>0$ for all $t\ge 0$, inverting near $t=0$ gives the small-field expansion
+$$
+ V(a)=\frac12\left(M^2-\frac{2e^2d^2}{m\Delta}\right)a^2
+ -\frac{e^4d^2(f^2-2d^2)}{2m^3\Delta}a^4+O(a^6),
+$$
+whereas $\lambda_{\min}(a)\sim-e\sqrt{d^2+f^2}\,|a|$ at large $|a|$ so $+\tfrac12 M^2a^2$ always confines $V(a)\to+\infty$. Whenever $f>\sqrt2\,d$, virtual $1\leftrightarrow 2$ mixing makes the quartic Stark coefficient negative: inside the window $\frac{2e^2d^2}{m\Delta}<M^2<\frac{2e^2}{m\Delta\min_{t>0}R(t)}$ with $R(t)=\frac{(1+t)(2+t)}{2d^2+(d^2+f^2)t}$, the linearly stable origin $V(0)=0$ is separated by symmetric barriers $V(\pm a_{\rm bar})=V_{\rm bar}>0$ from two deeper polarized minima $V(\pm a_*)<0$. Moreover, because $\beta_k>0$ makes the kinetic energy nonnegative and Rayleigh's principle gives $\tfrac{\Delta}{2}M^2a_j^2+\langle\psi_j,H_{\rm matter}(a_j)\psi_j\rangle\ge\Delta V(a_j)$ pointwise, any trajectory starting with $|a_j(0)|<a_{\rm bar}$ everywhere and total energy $H(0)<\Delta V_{\rm bar}$ cannot reach $|a_{j_*}|=a_{\rm bar}$ at a first exit time (where all other cells still have $V(a_j)\ge 0$): **sub-barrier total energy $H(0)<\Delta V_{\rm bar}$ traps every site inside $|a_j(t)|<a_{\rm bar}$ for all $t\ge 0$**, for any $\gamma\ge 0$.
+
+**Exact Strang splitting.** `ladder_evolution` splits $H=H_{\rm drift}+H_{\rm kick}$ into two closed-form subflows:
+* *Half-step drift ($\tau=\delta t/2$):* $\dot F=-\gamma F$ and $\dot a=(1+GD_x/M^2)F$ integrate to $a(\tau)=a(0)+\tau_{\rm eff}(1+GD_x/M^2)F(0)$ and $F(\tau)=e^{-\gamma\tau}F(0)$ with $\tau_{\rm eff}=(1-e^{-\gamma\tau})/\gamma$ ($\tau$ at $\gamma=0$), while $(u_j,v_j,w_j)\mapsto(u_j,e^{-im\tau}v_j,e^{-2im\tau}w_j)$.
+* *Full-step kick ($\delta t$):* $a_j$ is conserved. Put $S=\sqrt{d^2+f^2}$, bright amplitude $B_j=(du_j+fw_j)/S$, and orthogonal dark amplitude $D_j=(-fu_j+dw_j)/S$. Then $\dot D_j=0$, while $(B_j,v_j)^t$ rotates by $\exp(-i\,\delta t\,eSa_j\sigma_x)$. Because $J_j=2S\operatorname{Re}(\bar B_jv_j)=S\langle\sigma_x\rangle$ commutes with $\sigma_x$, **$J_j$ is strictly constant during the kick**, making $F_j(\delta t)=F_j(0)-\delta t\,(M^2a_j+eJ_j/\Delta)$ exact as well. Every step preserves $\|\psi_j\|_2=1$ to machine precision and is second-order symplectic at $\gamma=0$.
+
+**Nucleation dichotomy on the staggered ring.** Set $m=e=\Delta=2.1,\ M=1,\ (d,f)=(.66,2)$ on $N_x=160$ sites ($2/\Delta=.9524<M$, maximum free lattice photon group speed $1-\sqrt{1-4/\Delta^2}=.6951$). Condition (5) holds with $V''(0)=.1288>0$; the barriers sit at $a_{\rm bar}=\pm.21170$ with $V_{\rm bar}=1.4671\times10^{-3}$ ($\Delta V_{\rm bar}=3.0810\times10^{-3}$), and the polarized minima sit at $a_*=\pm2.06686$ with $V(a_*)=-.88409$ ($\Delta V(a_*)=-1.85659$). A single-cell momentum kick $F_{j_0}=I_0$ (`ladder_spark`) on cold rock has exact initial energy $H(0)=\tfrac{\Delta}{2}(1-2/(\Delta^2 M^2))I_0^2$, and reflection symmetry about $j_0$ makes left and right passages identical. Record first crossings of $|v_j|^2+|w_j|^2=.3$ (matter) and $a_j^2=1$ (light) up to $t=240$ ($\delta t=.04$, verified against $\delta t=.02$):
+
+* **Sub-threshold spark ($I_0=.035$):** $H(0)=7.029\times10^{-4}=.228\,\Delta V_{\rm bar}$. By the barrier bound, no cell can ever cross $a_{\rm bar}$; numerically $\max_{t,j}|a_j|=.0611$ ($\gamma=0$) and $.0419$ ($\gamma=.16$), dispersing with zero matter or light crossings anywhere on the ring.
+* **Super-threshold spark ($I_0=.22$):** $H(0)=2.777\times10^{-2}=9.01\,\Delta V_{\rm bar}$. The center cell clears the barrier and nucleates symmetric ballistic fronts across the linearly stable cold chain in **both** the conservative ($\gamma=0$) and damped ($\gamma=.16$) regimes:
+
+| Distance $|j-j_0|$ in cells | 0 | 10 | 20 | 30 | 40 | 50 | 60 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| Matter ($\gamma=0$) | 5.31 | 41.66 | 76.96 | 113.05 | 149.80 | 185.69 | 222.60 |
+| Light ($\gamma=0$) | 6.35 | 42.43 | 77.72 | 113.85 | 150.54 | 186.41 | 223.46 |
+| Matter ($\gamma=.16$) | 7.29 | 40.80 | 74.73 | 108.67 | 142.61 | 176.55 | 210.49 |
+| Light ($\gamma=.16$) | 8.37 | 41.90 | 75.83 | 109.78 | 143.72 | 177.66 | 211.60 |
+
+At $\gamma=0$, total energy is conserved ($|\Delta H|\simeq.06$ at $\delta t=.04$) and the latent potential drop $|\Delta V(a_*)|$ stays trapped behind the front ($v_{\rm front}\simeq.58$, below the $.6951$ free group bound) as a persistent oscillatory Rabi–Proca wake. Under passive photon damping $\gamma=.16$, consecutive 10-cell transit intervals lock to $33.93\pm.01$ from offset 10 through 60 ($v_{\rm front}=.6190$), leaving a steady polarized wake $a_j\simeq1.99\approx a_*$ with excited population $.65\text{–}.96$ and radiating $\Delta H=-214.4$ into the bath by $t=240$. Unlike the two-level Bloch flare, this is genuine threshold nucleation of a self-sustaining exothermic reaction wave into linearly stable rock.
+
 ### Reproducing the profiles
 
-[The solvers](../orthogonal/quantum_and_ignition.py) return sparse Fock matrices or dense-output IVP solutions. [The tests](../tests/test_quantum_and_ignition.py) check current ordering, vacuum revivals, neutral boson escape, exterior rows of the deficiency calculation, Krein collisions, spatial energy variation and threshold passages. Here is the local chain experiment with time along the first axis of the passage observable.
+[The solvers](../orthogonal/quantum_and_ignition.py) return sparse Fock matrices, Strang trajectories, or dense-output IVP solutions. [The tests](../tests/test_quantum_and_ignition.py) check current ordering, vacuum revivals, neutral boson escape, parity-resolved deficiency distances and singular values, Krein collisions, spatial energy variation, and both two-level and bistable three-level threshold passages. Here are the local chain experiments with time along the first axis of the passage observable.
 
 ~~~python
 import numpy as np
 from orthogonal.quantum_and_ignition import (
     Mode, Ring, bloch_spark, bloch_evolution, first_crossings,
-    classical_spark, classical_evolution,
+    classical_spark, classical_evolution, ladder_spark, ladder_evolution,
 )
+
+ring = Ring.staggered(160, 2.1)
+p = Mode(m=2.1, M=1., e=2.1)
+t, y = ladder_evolution(ring, p, ladder_spark(ring, .22), .04, 6000,
+                        sample_every=5, loss=.16)
+ladder_matter = first_crossings(t, abs(y[:, 1])**2 + abs(y[:, 2])**2, .3)
+ladder_light = first_crossings(t, y[:, 3].real**2, 1.)
 
 ring = Ring.staggered(48, 4)
 p = Mode(e=3)

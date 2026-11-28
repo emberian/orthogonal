@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import sparse
 from scipy.integrate import solve_ivp
-from scipy.sparse.linalg import expm_multiply, spsolve
+from scipy.sparse.linalg import LinearOperator, eigsh, expm_multiply, splu
 
 from orthogonal.riemannian_1d import SpectralGrid1D
 
@@ -119,25 +119,43 @@ def boson_vacuum(p, max_pair, max_photon, t):
     return expm_multiply((-1j*t)*hamiltonian, vacuum).reshape(max_pair+1, max_photon+1)
 
 
-def boson_range_distance(p, cutoff, difference=0, basis=(0, 0)):
+def boson_range_distance(p, cutoff, difference=0, basis=(0, 0), *, return_smin=False):
     """Distance of a basis ket to (H+i) applied to a finite trial rectangle.
 
     Include the exterior row and column reached by H. Squared distances decrease
     to the diagonal of the positive deficiency-space projector for that charge.
+    With return_smin also return the least singular value in the target parity.
+    The radial Laguerre index is the pair occupation in this representation.
     """
     if min(basis) < 0 or max(basis) > cutoff:
         raise ValueError("target must lie in the trial rectangle")
     stride = cutoff + 2
     hamiltonian = boson_block(p, cutoff+1, cutoff+1, difference)
-    indices = np.arange(stride**2).reshape(stride, stride)[:-1, :-1].ravel()
-    full = hamiltonian + 1j*sparse.eye(stride**2, format="csr")
-    trial = full[:, indices]
-    adjoint = trial.conj().T
-    target = np.zeros(stride**2)
-    target[basis[0]*stride + basis[1]] = 1
-    # The Gramian is I + P H² P on the trial domain, hence positive definite.
-    coeff = spsolve((adjoint @ trial).tocsc(), adjoint @ target)
-    return np.linalg.norm(target - trial @ coeff)
+    indices = np.arange(stride**2).reshape(stride, stride)
+    parity = np.indices(indices.shape).sum(axis=0) % 2 == sum(basis) % 2
+    rows = indices[parity]
+    cols = indices[:-1, :-1][parity[:-1, :-1]]
+    action = hamiltonian[rows][:, cols]
+    # The imaginary cross terms cancel since the interior compression is symmetric.
+    gram = (action.T @ action + sparse.eye(len(cols))).tocsc()
+    factor = splu(gram)
+    ket = indices[basis]
+    target = np.zeros(len(rows))
+    target[rows.searchsorted(ket)] = 1
+    interior = rows.searchsorted(cols)
+    rhs = np.column_stack([action.T @ target, -target[interior]])
+    real, imag = factor.solve(rhs).T
+    residual = target - action @ (real + 1j*imag)
+    residual[interior] -= 1j*real - imag
+    distance = np.linalg.norm(residual)
+    if not return_smin:
+        return distance
+    if len(cols) == 1:
+        return distance, np.sqrt(gram[0, 0])
+    inverse = LinearOperator(gram.shape, matvec=factor.solve, dtype=float)
+    largest, = eigsh(inverse, k=1, which="LA", return_eigenvectors=False,
+                     v0=np.cos(np.arange(len(cols))), tol=1e-11)
+    return distance, 1/np.sqrt(largest)
 
 
 def density_ratios(alpha, mass_ratio, W=1, Z=2):
@@ -308,6 +326,87 @@ def bloch_evolution(ring, p, initial, end, branch="Ib", rtol=1e-9):
     initial[3:] = initial[3:] @ ring.projection.T
     return _integrate(lambda st: bloch_rhs(ring, p, st, branch), initial, end,
                       rtol, max_step=.25/max(p.m, p.M))
+
+
+def ladder_potential(field, dx, p, dipoles=(.66, 2.)):
+    """Static energy density minimized over a normalized three-level well."""
+    d, f = dipoles
+    current = np.array([[0., d, 0.], [d, 0., f], [0., f, 0.]])
+    field = np.asarray(field)
+    matter = np.diag([0., p.m, 2*p.m]) + (p.e*field)[..., None, None]*current
+    return .5*(p.M*field)**2 + np.linalg.eigvalsh(matter)[..., 0]/dx
+
+
+def ladder_spark(ring, impulse):
+    """All wells in level zero, with a photon momentum kick in the center cell."""
+    state = np.zeros((5, ring.grid.N_x), dtype=complex)
+    state[0] = 1.
+    state[4, ring.grid.N_x//2] = impulse
+    return state
+
+
+def ladder_energy(ring, p, state, dipoles=(.66, 2.)):
+    """Total energy of the local neutral ladder chain, including Proca Gauss."""
+    u, v, w, a, F = state
+    a, F = a.real, F.real
+    d, f = dipoles
+    current = 2*((d*u + f*w).conj()*v).real
+    photon = (F**2 + (p.M*a)**2 - ((ring.divergence @ F)/p.M)**2)/2
+    return np.sum(ring.grid.dx*photon + p.m*(abs(v)**2+2*abs(w)**2) + p.e*a*current)
+
+
+def ladder_evolution(ring, p, initial, dt, steps, *, sample_every=1,
+                     dipoles=(.66, 2.), loss=0.):
+    """Strang evolution of three quantum amplitudes and a local Proca field.
+
+    Return times and states indexed by (time, component, site). Each subflow
+    is exact. Optional linear momentum damping models passive photon loss.
+    """
+    if ring.grid.cutoff is not None or ring.cutoff_norm >= p.M:
+        raise ValueError("use a staggered ring with photon cutoff below M")
+    if dt <= 0 or steps < 0 or sample_every < 1 or steps % sample_every or loss < 0:
+        raise ValueError("require positive step, whole sample intervals and nonnegative loss")
+    state = np.array(initial, dtype=complex, copy=True)
+    if state.shape != (5, ring.grid.N_x) or np.any(state[3:].imag):
+        raise ValueError("expected three well amplitudes and two real fields per site")
+    u, v, w = state[:3]
+    a, F = state[3:].real
+    d, f = dipoles
+    strength = np.hypot(d, f)
+    if strength:
+        d, f = d/strength, f/strength
+    kinetic = sparse.eye(ring.grid.N_x, format="csr") + ring.gradient @ ring.divergence / p.M**2
+    half = dt/2
+    phase = np.exp(-1j*p.m*half)
+    decay = np.exp(-loss*half)
+    drift_time = -np.expm1(-loss*half)/loss if loss else half
+
+    def drift():
+        a[:] += drift_time*(kinetic @ F)
+        F[:] *= decay
+        v[:] *= phase
+        w[:] *= phase**2
+
+    times = dt*np.arange(0, steps+1, sample_every)
+    samples = np.empty((len(times), *state.shape), dtype=complex)
+    samples[0] = state
+    for step in range(1, steps+1):
+        drift()
+        # Only the bright combination couples to level 1. Its current with
+        # level 1 is constant during this exact potential kick.
+        bright = d*u + f*w
+        current = 2*strength*(bright.conj()*v).real
+        F -= dt*(p.M**2*a + p.e*current/ring.grid.dx)
+        angle = dt*p.e*strength*a
+        sine, cosine = np.sin(angle), np.cos(angle)
+        change = (cosine-1)*bright - 1j*sine*v
+        v[:] = cosine*v - 1j*sine*bright
+        u += d*change
+        w += f*change
+        drift()
+        if step % sample_every == 0:
+            samples[step//sample_every] = state
+    return times, samples
 
 
 def first_crossings(times, samples, level):
