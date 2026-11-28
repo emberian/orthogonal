@@ -508,9 +508,22 @@ theorem wide_prism_ground_supported_compact_bounds {L w m g E0 lam omega : ℝ}
 
 /-! ## 4. Ultrahyperbolic Isotropic Elasticity No-Go Theorem -/
 
-/-- `(+,+,-)` spatial quadratic form `k_x² + k_y² - k_u²` on wavevectors in *Dichronauts* space. -/
+/-- `(+,+,-)` spatial quadratic form `k_x² + k_y² - k_u²` on wavevectors/displacements in *Dichronauts* space. -/
 def dichronautsMetricSq (kx ky ku : ℝ) : ℝ :=
   kx ^ 2 + ky ^ 2 - ku ^ 2
+
+/-- Twice the `SO(2, 1)`-isotropic Hookean strain energy density
+`2 W_iso(ε) = λ_L (ε_xx + ε_yy - ε_uu)² + 2 μ_L (ε_xx² + ε_yy² + ε_uu² + 2 ε_xy² - 2 ε_xu² - 2 ε_yu²)`
+evaluated on a plane-wave strain `ε_ij = ((g a)_i k_j + (g a)_j k_i) / 2` with `g = diag(1, 1, -1)`. -/
+def isotropicPlaneWaveQuadraticForm (lamL muL kx ky ku ax ay au : ℝ) : ℝ :=
+  let exx := ax * kx
+  let eyy := ay * ky
+  let euu := -au * ku
+  let exy2 := ax * ky + ay * kx
+  let exu2 := ax * ku - au * kx
+  let eyu2 := ay * ku - au * ky
+  lamL * (exx + eyy - euu) ^ 2 +
+    muL * (2 * exx ^ 2 + 2 * eyy ^ 2 + 2 * euu ^ 2 + exy2 ^ 2 - exu2 ^ 2 - eyu2 ^ 2)
 
 /-- Principal symbol `μ_L (k_x² + k_y² - k_u²)` of `SO(2, 1)`-isotropic shear waves. -/
 def shearSymbol (muL kx ky ku : ℝ) : ℝ :=
@@ -519,6 +532,34 @@ def shearSymbol (muL kx ky ku : ℝ) : ℝ :=
 /-- Principal symbol `(λ_L + 2 μ_L)(k_x² + k_y² - k_u²)` of `SO(2, 1)`-isotropic compressional waves. -/
 def compressionalSymbol (lamL muL kx ky ku : ℝ) : ℝ :=
   (lamL + 2 * muL) * dichronautsMetricSq kx ky ku
+
+/-- **Acoustic Decomposition of `SO(2, 1)`-Isotropic Hookean Strain Energy**:
+`isotropicPlaneWaveQuadraticForm` decomposes identically into the shear acoustic form
+`shearSymbol * g(a, a)` plus the longitudinal divergence form `(λ_L + μ_L)(k · a)²`. -/
+theorem isotropicPlaneWaveQuadraticForm_eq (lamL muL kx ky ku ax ay au : ℝ) :
+    isotropicPlaneWaveQuadraticForm lamL muL kx ky ku ax ay au =
+      shearSymbol muL kx ky ku * dichronautsMetricSq ax ay au +
+        (lamL + muL) * (ax * kx + ay * ky + au * ku) ^ 2 := by
+  unfold isotropicPlaneWaveQuadraticForm shearSymbol dichronautsMetricSq
+  ring
+
+/-- On any transverse polarization (`a_x k_x + a_y k_y + a_u k_u = 0`), the Hookean acoustic
+quadratic form equals `shearSymbol(k) * g(a, a)`. -/
+theorem isotropicPlaneWave_transverse_symbol {lamL muL kx ky ku ax ay au : ℝ}
+    (htrans : ax * kx + ay * ky + au * ku = 0) :
+    isotropicPlaneWaveQuadraticForm lamL muL kx ky ku ax ay au =
+      shearSymbol muL kx ky ku * dichronautsMetricSq ax ay au := by
+  rw [isotropicPlaneWaveQuadraticForm_eq, htrans]
+  ring
+
+/-- On the longitudinal polarization `(a_x, a_y, a_u) = g⁻¹ k = (k_x, k_y, -k_u)`, the Hookean
+acoustic quadratic form equals `compressionalSymbol(k) * g(a, a)`. -/
+theorem isotropicPlaneWave_longitudinal_symbol (lamL muL kx ky ku : ℝ) :
+    isotropicPlaneWaveQuadraticForm lamL muL kx ky ku kx ky (-ku) =
+      compressionalSymbol lamL muL kx ky ku * dichronautsMetricSq kx ky (-ku) := by
+  rw [isotropicPlaneWaveQuadraticForm_eq]
+  unfold compressionalSymbol shearSymbol dichronautsMetricSq
+  ring
 
 theorem shearSymbol_scale (muL s kx ky ku : ℝ) :
     shearSymbol muL (s * kx) (s * ky) (s * ku) = s ^ 2 * shearSymbol muL kx ky ku := by

@@ -779,9 +779,9 @@ theorem adjoint_number_expectations_nonneg {H : Type*} [NormedAddCommGroup H]
     simp [sq]
   exact ⟨hre1, hre2, by rw [hre1]; positivity, by rw [hre2]; positivity⟩
 
-/-- **Strong Hilbert-Space Antiparticle CAR No-Go Theorem**:
+/-- **Strong Hilbert-Space Antiparticle CAR Dilemma**:
 On any nonzero positive-definite complex inner product space `H`, NO adjoint operator pair
-`(b, b*)` (not even with modified `{b, b*} = -1`) can satisfy Egan's antiparticle canonical
+`(b, b*)` (whatever its own statistics) can satisfy Egan's antiparticle canonical
 anticommutator `{B̂, Π̂_B} = +i • id` (`m > 0, E > 0`), because `{B̂, Π̂_B} = +i • id` forces
 `{b, b*} = -id`, violating `0 ≤ ‖b v‖² + ‖b* v‖² = -‖v‖² < 0`. -/
 theorem no_positive_norm_antiparticle_car {H : Type*} [NormedAddCommGroup H]
@@ -815,34 +815,144 @@ theorem no_positive_norm_antiparticle_car {H : Type*} [NormedAddCommGroup H]
   have hnonneg : 0 ≤ ‖bStar v‖ ^ 2 + ‖b v‖ ^ 2 := by positivity
   linarith
 
-/-- **Riemannian Dirac Spin-Statistics Trilemma (`07/QMExtra.html#CQD`)**:
-No nonzero positive-definite inner product representation `(H, b, b*)` (`m > 0, E > 0`) can
-simultaneously satisfy:
-1. Fermi anticommutation `b b* + b* b = id`,
-2. Positive-definite adjointness (`⟨b u, w⟩ = ⟨u, b* w⟩`, implying `⟨v, b* b v⟩ = ‖b v‖² ≥ 0`
-   and `⟨v, b b* v⟩ = ‖b* v‖² ≥ 0`), and
-3. Egan's antiparticle canonical anticommutation relation `{B̂, Π̂_B} = +i • id`. -/
-theorem riemannian_spin_statistics_trilemma {H : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] [Nontrivial H] {m E : ℝ} (hm : 0 < m) (hE : 0 < E) :
-    ¬ ∃ (b bStar : H →ₗ[ℂ] H),
-      opAnticommutator b bStar = LinearMap.id ∧
-      (∀ u w : H, @inner ℂ H _ (b u) w = @inner ℂ H _ u (bStar w)) ∧
-      opAnticommutator (eganAntiparticleB m E bStar) (eganAntiparticlePiB m E b) =
-        Complex.I • LinearMap.id := by
-  rintro ⟨b, bStar, _, hadj, hcarB⟩
-  exact no_positive_norm_antiparticle_car hm hE b bStar hadj hcarB
+/-- Operator commutator `[X, Y] = X Y - Y X` on any `ℂ`-vector space. -/
+def opCommutator {V : Type*} [AddCommGroup V] [Module ℂ V]
+    (X Y : V →ₗ[ℂ] V) : V →ₗ[ℂ] V :=
+  X.comp Y - Y.comp X
 
-/-- Bounded-operator specialization on any nonzero complex Hilbert space using `b.adjoint`. -/
+/-- Canonical Riemannian Dirac antiparticle mode Hamiltonian `Ĥ_B = E (b b*) + c₀ • id`
+(`07/QMExtra.html#CQD`), allowing an arbitrary c-number ordering constant `c₀ : ℂ` (e.g.
+`c₀ = -E/2` under uniform graded antisymmetrization, giving `-E b* b` under `{b, b*} = 1`,
+or `c₀ = 0` before ordering shifts). Notice `[Ĥ_B, b*]` is independent of `c₀`. -/
+def diracAntiparticleHamiltonian {V : Type*} [AddCommGroup V] [Module ℂ V]
+    (E : ℝ) (c0 : ℂ) (b bStar : V →ₗ[ℂ] V) : V →ₗ[ℂ] V :=
+  (E : ℂ) • (b.comp bStar) + c0 • LinearMap.id
+
+/-- **Riemannian Dirac Spin-Statistics Trilemma (`07/QMExtra.html#CQD`)**:
+For `E > 0` and any vacuum shift `c₀ : ℂ`, NO inner-product representation `(H, b, b*)` can
+simultaneously satisfy all three of:
+1. **Pauli exclusion**: `b* ∘ b* = 0` with `b* ≠ 0` (nontrivial nilpotent creation operator),
+2. **Positive-definite Hilbert space**: `⟨b u, w⟩ = ⟨u, b* w⟩` in a positive-definite inner product,
+3. **Positive antiparticle excitation energy / Dirac Heisenberg evolution**:
+   `[Ĥ_B, b*] = +E • b*` for the canonical Riemannian Dirac mode Hamiltonian
+   `Ĥ_B = E (b b*) + c₀ • id`.
+
+Every single horn is indispensable:
+- Dropping (3) holds on `ℂ²` with standard Fermi CAR `{b, b*} = +1` (`[Ĥ_B, b*] = -E b*`).
+- Dropping (2) holds on Krein `ℂ²` with ghost CAR `{b, b*} = -1` (`[Ĥ_B, b*] = +E b*`).
+- Dropping (1) holds on bosonic `ℓ²(ℕ)` with `[b, b*] = +1` (`Ĥ_B = E(b* b + 1) + c₀`, `[Ĥ_B, b*] = +E b*`). -/
+theorem riemannian_spin_statistics_trilemma {H : Type*} [NormedAddCommGroup H]
+    [InnerProductSpace ℂ H] {E : ℝ} (hE : 0 < E) (c0 : ℂ) :
+    ¬ ∃ (b bStar : H →ₗ[ℂ] H),
+      (bStar.comp bStar = 0 ∧ bStar ≠ 0) ∧
+      (∀ u w : H, @inner ℂ H _ (b u) w = @inner ℂ H _ u (bStar w)) ∧
+      opCommutator (diracAntiparticleHamiltonian E c0 b bStar) bStar = (E : ℂ) • bStar := by
+  rintro ⟨b, bStar, ⟨hb2, hb_ne⟩, hadj, hcomm⟩
+  have hex : ∃ v : H, bStar v ≠ 0 := by
+    by_contra hall
+    apply hb_ne
+    ext v
+    by_contra hv
+    exact hall ⟨v, hv⟩
+  obtain ⟨v, hv⟩ := hex
+  have hbb0 : bStar (bStar v) = 0 := by
+    have h0 := LinearMap.congr_fun hb2 v
+    simpa [LinearMap.comp_apply] using h0
+  have hv_comm := LinearMap.congr_fun hcomm v
+  simp only [opCommutator, diracAntiparticleHamiltonian, LinearMap.sub_apply,
+    LinearMap.add_apply, LinearMap.comp_apply, LinearMap.smul_apply, LinearMap.id_apply,
+    map_add, map_smul, hbb0, map_zero, smul_zero, zero_add] at hv_comm
+  have hE_ne : (E : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt hE)
+  have hsum0 : (E : ℂ) • (bStar (b (bStar v)) + bStar v) = 0 := by
+    rw [smul_add, ← hv_comm]
+    abel
+  have hxy : bStar (b (bStar v)) + bStar v = 0 :=
+    (smul_eq_zero.mp hsum0).resolve_left hE_ne
+  set w : H := bStar v
+  have hneg_w : bStar (b w) = -w := eq_neg_of_add_eq_zero_left hxy
+  obtain ⟨hre1, _, _, _⟩ := adjoint_number_expectations_nonneg hadj w
+  have hre_w : (@inner ℂ H _ w w).re = ‖w‖ ^ 2 := by
+    rw [inner_self_eq_norm_sq_to_K]
+    simp [sq]
+  have hinner := congr_arg (fun u => (@inner ℂ H _ w u).re) hneg_w
+  rw [hre1, inner_neg_right, Complex.neg_re, hre_w] at hinner
+  have hw_pos : 0 < ‖w‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hv)
+  have hnonneg : 0 ≤ ‖b w‖ ^ 2 := by positivity
+  linarith
+
+/-- Specialization of `riemannian_spin_statistics_trilemma` to bounded Hilbert-space operators
+satisfying standard Fermi CAR `{b, b†} = id` and `b†² = 0` on any nontrivial Hilbert space. -/
 theorem hilbert_space_spin_statistics_trilemma {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [CompleteSpace H] [Nontrivial H]
-    {m E : ℝ} (hm : 0 < m) (hE : 0 < E) (b : H →L[ℂ] H) :
-    ¬ (opAnticommutator b.toLinearMap b.adjoint.toLinearMap = LinearMap.id ∧
-       opAnticommutator (eganAntiparticleB m E b.adjoint.toLinearMap)
-         (eganAntiparticlePiB m E b.toLinearMap) = Complex.I • LinearMap.id) := by
-  rintro ⟨_, hcarB⟩
-  refine no_positive_norm_antiparticle_car hm hE b.toLinearMap b.adjoint.toLinearMap ?_ hcarB
+    {E : ℝ} (hE : 0 < E) (c0 : ℂ) (b : H →L[ℂ] H) :
+    ¬ ((opAnticommutator b.toLinearMap b.adjoint.toLinearMap = LinearMap.id ∧
+        b.adjoint.toLinearMap.comp b.adjoint.toLinearMap = 0) ∧
+       opCommutator (diracAntiparticleHamiltonian E c0 b.toLinearMap b.adjoint.toLinearMap)
+         b.adjoint.toLinearMap = (E : ℂ) • b.adjoint.toLinearMap) := by
+  rintro ⟨⟨hcar, hb2⟩, hcomm⟩
+  have hb_ne : b.adjoint.toLinearMap ≠ 0 := by
+    intro hzero
+    obtain ⟨v, hv⟩ := exists_ne (0 : H)
+    have hv_car := LinearMap.congr_fun hcar v
+    simp [opAnticommutator, hzero] at hv_car
+    exact hv hv_car.symm
+  refine riemannian_spin_statistics_trilemma hE c0
+    ⟨b.toLinearMap, b.adjoint.toLinearMap, ⟨hb2, hb_ne⟩, ?_, hcomm⟩
   intro u w
   exact (ContinuousLinearMap.adjoint_inner_right b u w).symm
+
+/-- **Non-vacuity Witness 1 (Horns 1 + 3 hold without Horn 2)**:
+On `ℂ × ℂ` without the positive-definite adjoint constraint, ghost CAR `{b, b*} = -id`
+(`b(z₁, z₂) = (-z₂, 0)`, `b*(z₁, z₂) = (0, z₁)`) satisfies Pauli nilpotency `b*² = 0`, `b* ≠ 0`
+AND positive antiparticle excitation energy `[Ĥ_B, b*] = +E • b*`! -/
+theorem spin_statistics_witness_krein_ghost {E : ℝ} (c0 : ℂ) :
+    ∃ (b bStar : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ)),
+      (bStar.comp bStar = 0 ∧ bStar ≠ 0) ∧
+      opCommutator (diracAntiparticleHamiltonian E c0 b bStar) bStar = (E : ℂ) • bStar := by
+  let b : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ) :=
+    { toFun := fun z => (-z.2, 0)
+      map_add' := fun x y => Prod.ext (by simp; ring) (by simp)
+      map_smul' := fun r x => Prod.ext (by simp) (by simp) }
+  let bStar : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ) :=
+    { toFun := fun z => (0, z.1)
+      map_add' := fun x y => Prod.ext (by simp) (by simp)
+      map_smul' := fun r x => Prod.ext (by simp) (by simp) }
+  refine ⟨b, bStar, ⟨?_, ?_⟩, ?_⟩
+  · exact LinearMap.ext fun z => Prod.ext (by simp [bStar]) (by simp [bStar])
+  · intro h0
+    have h1 := LinearMap.congr_fun h0 (1, 0)
+    simp [bStar] at h1
+  · exact LinearMap.ext fun z => Prod.ext
+      (by simp [opCommutator, diracAntiparticleHamiltonian, b, bStar])
+      (by simp [opCommutator, diracAntiparticleHamiltonian, b, bStar])
+
+/-- **Non-vacuity Witness 2 (Horns 1 + 2 hold on Euclidean `ℂ²` when Horn 3 flips sign to `-E`)**:
+Standard positive-norm Fermi operators `b(z₁, z₂) = (z₂, 0)`, `b*(z₁, z₂) = (0, z₁)` satisfy
+`b*² = 0`, `b* ≠ 0`, `{b, b*} = +id`, and `[Ĥ_B, b*] = -E • b*`. -/
+theorem spin_statistics_witness_negative_energy {E : ℝ} (c0 : ℂ) :
+    ∃ (b bStar : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ)),
+      (bStar.comp bStar = 0 ∧ bStar ≠ 0) ∧
+      opAnticommutator b bStar = LinearMap.id ∧
+      opCommutator (diracAntiparticleHamiltonian E c0 b bStar) bStar = -(E : ℂ) • bStar := by
+  let b : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ) :=
+    { toFun := fun z => (z.2, 0)
+      map_add' := fun x y => Prod.ext (by simp) (by simp)
+      map_smul' := fun r x => Prod.ext (by simp) (by simp) }
+  let bStar : (ℂ × ℂ) →ₗ[ℂ] (ℂ × ℂ) :=
+    { toFun := fun z => (0, z.1)
+      map_add' := fun x y => Prod.ext (by simp) (by simp)
+      map_smul' := fun r x => Prod.ext (by simp) (by simp) }
+  refine ⟨b, bStar, ⟨?_, ?_⟩, ?_, ?_⟩
+  · exact LinearMap.ext fun z => Prod.ext (by simp [bStar]) (by simp [bStar])
+  · intro h0
+    have h1 := LinearMap.congr_fun h0 (1, 0)
+    simp [bStar] at h1
+  · exact LinearMap.ext fun z => Prod.ext
+      (by simp [opAnticommutator, b, bStar])
+      (by simp [opAnticommutator, b, bStar])
+  · exact LinearMap.ext fun z => Prod.ext
+      (by simp [opCommutator, diracAntiparticleHamiltonian, b, bStar])
+      (by simp [opCommutator, diracAntiparticleHamiltonian, b, bStar])
 
 end
 
